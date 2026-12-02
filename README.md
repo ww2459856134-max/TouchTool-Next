@@ -299,3 +299,17 @@ TouchTool 采用直观的**蓝图式任务编辑器**，通过可视化节点连
 ## 致谢
 
 感谢所有为本项目做出贡献的开发者和用户。
+
+## 构建说明（本仓库调整过的版本）
+
+- JDK 17+，Android SDK：compileSdk 37 / targetSdk 36 / buildTools 36.0.0
+- NDK 27.1.12297006、CMake 3.22.1（`app/build.gradle.kts` 里已固定版本）
+- 版本目录 `AndroidBuildConfig/common.versions.toml` 已随仓库内置，无需再拉子模块
+- 构建命令：`./gradlew :app:assembleDebug`，产物在 `app/build/outputs/apk/debug/`
+- 蓝图采用自绘画布（`ui/blueprint/canvas` + `ui/blueprint/engine`），旧的 `CardLayoutView` 仍保留但不再作为入口
+
+如使用命令行构建，需要在 `~/.gradle/gradle.properties` 中指定 aapt2：
+
+```
+android.aapt2FromMavenOverride=<SDK>/build-tools/36.0.0/aapt2
+```
