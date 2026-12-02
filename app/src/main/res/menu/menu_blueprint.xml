@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <item
+        android:id="@+id/taskRunningLog"
+        android:title="@string/task_running_log" />
+
+    <item
+        android:id="@+id/taskDetailLog"
+        android:checkable="true"
+        android:title="@string/task_running_detail_log" />
+
+    <item
+        android:id="@+id/taskRunBadge"
+        android:checkable="true"
+        android:title="@string/task_run_badge" />
+
+    <item
+        android:id="@+id/taskRunStats"
+        android:title="@string/task_run_stats" />
+
+    <item
+        android:id="@+id/taskCapture"
+        android:title="@string/task_capture" />
+
+    <item
+        android:id="@+id/taskFailScreenshot"
+        android:checkable="true"
+        android:title="@string/task_fail_screenshot" />
+
+    <item
+        android:id="@+id/taskMinimap"
+        android:checkable="true"
+        android:title="@string/blueprint_minimap" />
+
+    <item
+        android:id="@+id/taskTileCache"
+        android:checkable="true"
+        android:title="@string/blueprint_tile_cache" />
+    <item
+        android:id="@+id/taskStressTest"
+        android:title="压测：复制到 150 张卡" />
+
+</menu>

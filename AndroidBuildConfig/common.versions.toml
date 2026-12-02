@@ -1,0 +1,7 @@
+[versions]
+minSdk = "24"
+targetSdk = "37"
+
+ndkVersion = "30.0.15729638"
+buildToolsVersion = "37.0.0"
+cmakeVersion = "4.1.2"
