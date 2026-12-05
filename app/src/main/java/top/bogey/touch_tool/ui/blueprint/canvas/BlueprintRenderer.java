@@ -778,6 +778,7 @@ public final class BlueprintRenderer {
             this.selectedBoundsWorld.inset(f15, f15);
             drawDashedWorldRect(canvas, this.selectedBoundsWorld, f14, this.palette.colorPrimaryVariant, camera2D.scale);
         }
+        drawRunBadgeOverlay(canvas, scene, f6);
         canvas.restoreToCount(dshSaveCount);
     }
 
@@ -2077,6 +2078,97 @@ public final class BlueprintRenderer {
         this.tempRectF.set(box.left, box.top, box.right, box.bottom);
         canvas.drawRect(this.tempRectF, paint);
         paint.setPathEffect(null);
+    }
+
+    /** 运行角标叠加层：直接按世界坐标画在卡片之上，不经过卡片位图缓存。 */
+    private void drawRunBadgeOverlay(Canvas canvas, BlueprintScene scene, float gridSize) {
+        if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.BLUEPRINT_RUN_BADGE.get()) return;
+        for (CardNode card : scene.nodeMap.values()) {
+            if (card.isMemo) continue;
+            if (!this.viewportWorld.intersects(card.worldRect.left, card.worldRect.top, card.worldRect.right, card.worldRect.bottom)) continue;
+            top.bogey.touch_tool.bean.other.run.ActionRunResult result =
+                    top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(card.actionId);
+            if (result == null) continue;
+            boolean stale = result.timestamp < top.bogey.touch_tool.bean.other.run.RunResultSaver
+                    .getInstance().getRunBeginTime(result.taskId);
+            int color;
+            String text;
+            if (stale) {
+                color = 0xFF8C8C88;
+                text = "";
+            } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS) {
+                color = 0xFF2E7D32;
+                text = top.bogey.touch_tool.bean.other.run.ActionRunResult.formatDuration(result.duration);
+            } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_UNACHIEVED) {
+                // 未达成用红色
+                color = 0xFFE24B4A;
+                text = "未达成";
+            } else {
+                // 异常用橙色，和未达成区分开
+                color = 0xFFED6C02;
+                text = "异常";
+            }
+            float right = card.worldRect.right;
+            float top = card.worldRect.top;
+            float radius = 0.42f * gridSize;
+            // 右上角：状态点贴在卡片右上，耗时文字在点左侧
+            float dotX = right - (0.9f * gridSize);
+            float dotY = top + (0.9f * gridSize);
+            this.palette.fillPaint.setColor(color);
+            this.palette.fillPaint.setAlpha(230);
+            canvas.drawCircle(dotX, dotY, radius, this.palette.fillPaint);
+            this.palette.fillPaint.setAlpha(255);
+            if (text.length() == 0) continue;
+            this.palette.bodyTextPaint.setColor(0xFF4A4A46);
+            this.palette.bodyTextPaint.setTextSize(0.95f * gridSize);
+            float baseline = dotY - ((this.palette.bodyTextPaint.ascent() + this.palette.bodyTextPaint.descent()) * 0.5f);
+            float textWidth = this.palette.bodyTextPaint.measureText(text);
+            canvas.drawText(text, dotX - radius - (0.3f * gridSize) - textWidth, baseline, this.palette.bodyTextPaint);
+        }
+    }
+
+    /**
+     * 运行角标：卡片右下角一个状态点 + 耗时。
+     * 绿色=成功、红色=异常/未达成、灰色=上一轮残留（本轮还没执行到）。
+     */
+    private void drawRunBadge(Canvas canvas, CardNode card, float gridSize, float width, float height) {
+        if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.BLUEPRINT_RUN_BADGE.get()) return;
+        top.bogey.touch_tool.bean.other.run.ActionRunResult result =
+                top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(card.actionId);
+        if (result == null) return;
+
+        boolean stale = result.timestamp < top.bogey.touch_tool.bean.other.run.RunResultSaver
+                .getInstance().getRunBeginTime(result.taskId);
+        int color;
+        String text;
+        if (stale) {
+            color = 0xFF8C8C88;
+            text = "";
+        } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS) {
+            color = 0xFF2E7D32;
+            text = top.bogey.touch_tool.bean.other.run.ActionRunResult.formatDuration(result.duration);
+        } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_UNACHIEVED) {
+            color = 0xFFE24B4A;
+            text = "未达成";
+        } else {
+            color = 0xFFE24B4A;
+            text = "异常";
+        }
+
+        float radius = 0.42f * gridSize;
+        float dotX = width - (1.0f * gridSize);
+        float dotY = height - (1.0f * gridSize);
+        this.palette.fillPaint.setColor(color);
+        this.palette.fillPaint.setAlpha(230);
+        canvas.drawCircle(dotX, dotY, radius, this.palette.fillPaint);
+        this.palette.fillPaint.setAlpha(255);
+
+        if (text.length() == 0) return;
+        this.palette.bodyTextPaint.setColor(0xFF75756F);
+        this.palette.bodyTextPaint.setTextSize(0.95f * gridSize);
+        float textWidth = this.palette.bodyTextPaint.measureText(text);
+        float baseline = dotY - ((this.palette.bodyTextPaint.ascent() + this.palette.bodyTextPaint.descent()) * 0.5f);
+        canvas.drawText(text, dotX - radius - (0.3f * gridSize) - textWidth, baseline, this.palette.bodyTextPaint);
     }
 
     final void drawMemoCard(Canvas canvas, CardNode card, float gridSize, float dx, float dy, int lod) {

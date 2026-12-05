@@ -75,6 +75,30 @@
         android:theme="@style/Theme.TouchTool.DayNight"
         tools:ignore="UnusedAttribute">
 
+        <service
+            android:name=".service.display.VirtualScreenService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse" />
+
+        <receiver
+            android:name=".ui.display.VirtualDisplayActionReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name=".ui.display.VirtualMirrorGlActivity"
+            android:exported="false"
+            android:label="虚拟屏直出" />
+
+        <activity
+            android:name=".ui.display.VirtualMirrorActivity"
+            android:exported="false"
+            android:label="虚拟屏预览" />
+
+        <activity
+            android:name=".ui.display.VirtualDisplayActivity"
+            android:exported="false"
+            android:label="虚拟副屏" />
+
         <activity
             android:name=".ui.MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

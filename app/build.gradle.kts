@@ -21,7 +21,8 @@ configure<ApplicationExtension> {
         applicationId = "top.bogey.touch_tool"
         minSdk = common.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 1
+        // 每次构建递增，Shizuku 据此重建用户服务（否则会一直用旧进程里的旧 AIDL）
+        versionCode = (System.currentTimeMillis() / 60000L).toInt()
         versionName = now
 
         @Suppress("UnstableApiUsage")

@@ -13,7 +13,7 @@ public final class Camera2D {
     /* JADX INFO: renamed from: Companion, reason: from kotlin metadata */
     public static final Companion INSTANCE = new Companion(null);
     public static final float DEFAULT_SCALE = 0.75f;
-    public static final float LOD0_MIN_SCALE = 0.16f;
+    public static final float LOD0_MIN_SCALE = 0.08f;
     public static final float MAX_SCALE = 2.5f;
     public static final float MIN_SCALE = 0.15f;
     public float scale;
@@ -42,7 +42,7 @@ public final class Camera2D {
         }
 
         public final int resolveLod(float scale, boolean forceLod0) {
-            return (forceLod0 || scale >= 0.16f) ? 0 : 1;
+            return (forceLod0 || scale >= 0.08f) ? 0 : 1;
         }
 
         Companion() {

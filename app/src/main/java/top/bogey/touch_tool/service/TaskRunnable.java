@@ -56,6 +56,8 @@ public class TaskRunnable implements Runnable {
         if (startAction instanceof InnerStartAction) {
             cacheLog = true;
         }
+        // 标记本轮运行起点，之前留下的运行结果会被视作残留
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().beginRun(task == null ? null : task.getId());
         try {
             if (SettingSaver.TASK_RESET_DETAIL_LOG.get()) {
                 LogSaver.getInstance().clearLog(task.getId());

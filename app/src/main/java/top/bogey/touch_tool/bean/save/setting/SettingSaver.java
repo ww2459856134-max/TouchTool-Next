@@ -84,6 +84,9 @@ public class SettingSaver {
     public final static SettingSave<Boolean> BLUEPRINT_CANVAS_ENGINE = new SettingSave<>("BLUEPRINT_CANVAS_ENGINE", true);
     public final static SettingSave<Boolean> BLUEPRINT_SHOW_MINIMAP = new SettingSave<>("BLUEPRINT_SHOW_MINIMAP", true);
     public final static SettingSave<Boolean> BLUEPRINT_TILE_CACHE = new SettingSave<>("BLUEPRINT_TILE_CACHE", true);
+    public final static SettingSave<Boolean> BLUEPRINT_RUN_BADGE = new SettingSave<>("BLUEPRINT_RUN_BADGE", true);
+    /** 副屏用公开 display：注入能被 InputManager 接受（更顺），部分 ROM 会多出一个叠加窗口。 */
+    public final static SettingSave<Boolean> VD_PUBLIC = new SettingSave<>("VD_PUBLIC", false);
     public final static SettingSave<Float> BLUEPRINT_LAST_SCALE = new SettingSave<>("BLUEPRINT_LAST_SCALE", 0.75f);
     /// 蓝图最后打开的分组
     public final static SettingSave<String> BLUEPRINT_LAST_GROUP = new SettingSave<>("BLUEPRINT_LAST_GROUP", "");

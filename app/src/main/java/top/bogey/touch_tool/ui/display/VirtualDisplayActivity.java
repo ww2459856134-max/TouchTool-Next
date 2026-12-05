@@ -1,0 +1,289 @@
+package top.bogey.touch_tool.ui.display;
+
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textview.MaterialTextView;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+
+import top.bogey.touch_tool.R;
+import top.bogey.touch_tool.service.display.ShizukuVirtualDisplayManager;
+
+/**
+ * 副屏管理页，界面沿用 App 现有的 Material3 风格：
+ * 工具栏 + 引擎状态卡 + 每块副屏一张卡片。
+ */
+public class VirtualDisplayActivity extends AppCompatActivity {
+    private LinearLayout sessionBox;
+    private MaterialTextView txtQuota;
+    private MaterialTextView txtChannelBadge;
+    private MaterialTextView txtCapabilityDetail;
+    private MaterialTextView txtEmpty;
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_virtual_display);
+
+        com.google.android.material.appbar.MaterialToolbar toolBar = findViewById(R.id.toolBar);
+        toolBar.setNavigationOnClickListener(v -> finish());
+
+        sessionBox = findViewById(R.id.sessionBox);
+        txtQuota = findViewById(R.id.txtQuota);
+        txtChannelBadge = findViewById(R.id.txtChannelBadge);
+        txtCapabilityDetail = findViewById(R.id.txtCapabilityDetail);
+        txtEmpty = findViewById(R.id.txtEmpty);
+
+        findViewById(R.id.btnCreate1080).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_1080));
+        findViewById(R.id.btnCreate720).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_720));
+        findViewById(R.id.btnRefresh).setOnClickListener(v -> refresh());
+        findViewById(R.id.btnMirror).setOnClickListener(v ->
+                startActivity(new android.content.Intent(this, VirtualMirrorActivity.class)));
+        findViewById(R.id.btnProbeWindows).setOnClickListener(v -> {
+            String result = top.bogey.touch_tool.service.display.NodeVisibilityProbe.run();
+            toast(result);
+        });
+        findViewById(R.id.btnInjectDiag).setOnClickListener(v ->
+                ShizukuVirtualDisplayManager.async(this, (text, error) -> {
+                    if (error != null) {
+                        toast("诊断失败：" + error);
+                        return;
+                    }
+                    new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                            .setTitle("注入链路诊断")
+                            .setMessage(text)
+                            .setPositiveButton("好", null)
+                            .show();
+                }, ShizukuVirtualDisplayManager::diagnoseInjection));
+        com.google.android.material.materialswitch.MaterialSwitch publicSwitch = findViewById(R.id.switchPublic);
+        publicSwitch.setChecked(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PUBLIC.get());
+        publicSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PUBLIC.set(isChecked));
+
+        findViewById(R.id.btnMulti).setOnClickListener(v -> pickAppForAll());
+        findViewById(R.id.btnSavePreset).setOnClickListener(v -> savePreset());
+        findViewById(R.id.btnApplyPreset).setOnClickListener(v -> applyPreset());
+        findViewById(R.id.btnCloseAll).setOnClickListener(v -> closeAll());
+
+        refresh();
+    }
+
+    private void refresh() {
+        txtChannelBadge.setText("Shizuku 检测中");
+        ShizukuVirtualDisplayManager.async(this, (sessions, error) -> {
+            if (error != null) {
+                txtChannelBadge.setText("不可用");
+                txtCapabilityDetail.setText("Shizuku 未授权或未连接：" + error);
+                render(new ArrayList<>());
+                return;
+            }
+            txtChannelBadge.setText("Shizuku 就绪");
+            txtCapabilityDetail.setText("在 shell 权限下建独立虚拟屏，带实时画面，可直接在预览里点按。");
+            List<ShizukuVirtualDisplayManager.Session> list = sessions == null ? new ArrayList<>() : sessions;
+            render(list);
+            VirtualDisplayNotifier.update(this, list);
+            if (!list.isEmpty()) {
+                top.bogey.touch_tool.service.display.VirtualScreenService.ensureRunning(getApplicationContext());
+            }
+        }, ShizukuVirtualDisplayManager::listSessions);
+    }
+
+    private void render(List<ShizukuVirtualDisplayManager.Session> sessions) {
+        for (int i = 0; i < sessionBox.getChildCount(); i++) {
+            View old = sessionBox.getChildAt(i);
+            Object tag = old.getTag();
+            if (tag instanceof ShizukuVirtualDisplayManager.Session s) {
+                if (s.mirror != null) s.mirror.setFrameListener(null);
+            }
+        }
+        sessionBox.removeAllViews();
+        txtQuota.setText(sessions.size() + " 块");
+        txtEmpty.setVisibility(sessions.isEmpty() ? View.VISIBLE : View.GONE);
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (ShizukuVirtualDisplayManager.Session session : sessions) {
+            View item = inflater.inflate(R.layout.item_virtual_display, sessionBox, false);
+            item.setTag(session);
+            ((MaterialTextView) item.findViewById(R.id.txtTitle)).setText("副屏 #" + session.displayId);
+            ((MaterialTextView) item.findViewById(R.id.txtProfile)).setText(session.width + " × " + session.height);
+            MaterialTextView running = item.findViewById(R.id.txtRunning);
+            boolean hasApp = session.packageName != null && !session.packageName.isEmpty();
+            running.setText(hasApp ? "运行 " + session.packageName : "未运行应用");
+
+            ImageView thumb = item.findViewById(R.id.imgThumb);
+            android.widget.TextView noPreview = item.findViewById(R.id.txtNoPreview);
+            if (session.mirror != null) {
+                session.mirror.setMaxFps(1);
+                session.mirror.setFrameListener(new top.bogey.touch_tool.service.display.MirrorDisplaySession.FrameListener() {
+                    @Override
+                    public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {
+                        runOnUiThread(() -> {
+                            Object oldTag = thumb.getTag();
+                            thumb.setTag(bitmap);
+                            thumb.setImageBitmap(bitmap);
+                            noPreview.setVisibility(View.GONE);
+                            if (oldTag instanceof android.graphics.Bitmap old && !old.isRecycled()) {
+                                old.recycle();
+                            }
+                        });
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                    }
+                });
+                noPreview.setVisibility(View.GONE);
+            }
+
+            MaterialButton launch = item.findViewById(R.id.btnLaunch);
+            launch.setOnClickListener(v -> pickApp(session.displayId));
+            item.findViewById(R.id.btnPreview).setOnClickListener(v -> openPreview(session.displayId));
+            item.findViewById(R.id.btnClose).setOnClickListener(v -> closeOne(session.displayId));
+            sessionBox.addView(item);
+        }
+    }
+
+    private void create(String preset) {
+        txtCapabilityDetail.setText("正在创建副屏…");
+        ShizukuVirtualDisplayManager.async(this, (displayId, error) -> {
+            if (error != null) {
+                toast("创建失败：" + error);
+            } else {
+                toast("副屏已创建，displayId=" + displayId);
+                refresh();
+            }
+        }, () -> ShizukuVirtualDisplayManager.createDisplay(preset));
+    }
+
+    private void closeAll() {
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            toast(error == null ? "已关闭全部副屏" : "关闭失败：" + error);
+            VirtualDisplayNotifier.cancel(this);
+            refresh();
+        }, () -> {
+            ShizukuVirtualDisplayManager.closeAll();
+            return null;
+        });
+    }
+
+    private void openHome(int displayId) {
+        ShizukuVirtualDisplayManager.async(this, (error, err) -> {
+            if (err != null) toast("打开桌面失败：" + err);
+        }, () -> ShizukuVirtualDisplayManager.launchHome(displayId));
+    }
+
+    private void openPreview(int displayId) {
+        android.content.Intent intent = new android.content.Intent(this, VirtualMirrorActivity.class);
+        intent.putExtra(VirtualMirrorActivity.EXTRA_DISPLAY_ID, displayId);
+        startActivity(intent);
+    }
+
+    private void tapTest(ShizukuVirtualDisplayManager.Session session) {
+        int x = session.width / 2;
+        int y = session.height - 120;
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            toast(error == null ? "已点击 (" + x + "," + y + ")" : "失败：" + error);
+        }, () -> {
+            ShizukuVirtualDisplayManager.tap(session.displayId, x, y);
+            return null;
+        });
+    }
+
+    /** 同一个应用在所有副屏各开一份。 */
+    private void pickAppForAll() {
+        if (sessionBox.getChildCount() == 0) {
+            toast("先建一块副屏");
+            return;
+        }
+        pickApp(-1);
+    }
+
+    private void savePreset() {
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            toast(error == null ? "已保存当前布局" : "保存失败：" + error);
+        }, () -> {
+            ShizukuVirtualDisplayManager.savePreset();
+            return null;
+        });
+    }
+
+    private void applyPreset() {
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            toast(error == null ? "已按预设恢复" : "恢复失败：" + error);
+            refresh();
+        }, ShizukuVirtualDisplayManager::applyPreset);
+    }
+
+    private void closeOne(int displayId) {
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            toast(error == null ? "已关闭副屏 #" + displayId : "关闭失败：" + error);
+            refresh();
+        }, () -> {
+            ShizukuVirtualDisplayManager.closeDisplay(displayId);
+            return null;
+        });
+    }
+
+    private void pickApp(int displayId) {
+        PackageManager packageManager = getPackageManager();
+        List<ResolveInfo> apps = packageManager.queryIntentActivities(
+                new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0);
+        List<ResolveInfo> sorted = new ArrayList<>(apps);
+        sorted.sort(Comparator.comparing(o -> String.valueOf(o.loadLabel(packageManager))));
+        List<String> names = new ArrayList<>();
+        List<String> packages = new ArrayList<>();
+        for (ResolveInfo info : sorted) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (pkg.equals(getPackageName()) || packages.contains(pkg)) continue;
+            names.add(info.loadLabel(packageManager) + "\n" + pkg);
+            packages.add(pkg);
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("选择要拉到副屏的应用")
+                .setItems(names.toArray(new String[0]), (dialog, which) -> launch(displayId, packages.get(which)))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void launch(int displayId, String packageName) {
+        if (displayId < 0) {
+            ShizukuVirtualDisplayManager.async(this, (error, err) -> {
+                if (err != null) {
+                    toast("多开失败：" + err);
+                } else {
+                    toast("已在所有副屏启动 " + packageName);
+                    refresh();
+                }
+            }, () -> ShizukuVirtualDisplayManager.launchOnAll(packageName));
+            return;
+        }
+        ShizukuVirtualDisplayManager.async(this, (error, err) -> {
+            if (err != null) {
+                toast("启动失败：" + err);
+            } else {
+                toast("已在副屏 #" + displayId + " 启动");
+                refresh();
+            }
+        }, () -> ShizukuVirtualDisplayManager.launchApp(getApplicationContext(), displayId, packageName));
+    }
+
+    private void toast(String text) {
+        Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
+    }
+}

@@ -152,9 +152,33 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
     final int[] viewLocTmp;
 
     /* JADX WARN: 'this' call moved to the top of the method (can break code semantics) */
+    /** 运行结果落库后清掉卡片缓存并重绘，角标才会立刻更新。 */
+    private final top.bogey.touch_tool.bean.other.run.RunResultSaver.OnRunResultListener runBadgeListener =
+            new top.bogey.touch_tool.bean.other.run.RunResultSaver.OnRunResultListener() {
+                @Override
+                public void onRunResultRecorded() {
+                    post(new Runnable() {
+                        @Override
+                        public void run() {
+                            BlueprintCanvasView.this.renderCache.clear();
+                            BlueprintCanvasView.this.invalidate();
+                            int matched = 0;
+                            for (String id : BlueprintCanvasView.this.scene.nodeMap.keySet()) {
+                                if (top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(id) != null) matched++;
+                            }
+                            top.bogey.touch_tool.utils.DevDiag.log("run", "afterRecord matched=" + matched + "/"
+                                    + BlueprintCanvasView.this.scene.nodeMap.size()
+                                    + " resultIds=" + top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().actionIds()
+                                    + " sceneIds=" + BlueprintCanvasView.this.scene.nodeMap.keySet());
+                        }
+                    });
+                }
+            };
+
     public BlueprintCanvasView(Context context) {
         this(context, null, 0, 6, null);
         Intrinsics.checkNotNullParameter(context, "context");
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().addListener(this.runBadgeListener);
     }
 
     /* JADX WARN: 'this' call moved to the top of the method (can break code semantics) */
@@ -958,6 +982,7 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
 
     @Override // android.view.View
     protected void onDetachedFromWindow() {
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().removeListener(this.runBadgeListener);
         persistCurrentScale();
         this.perfMonitor.detach(this);
         CanvasInlineEditor canvasInlineEditor = this.inlineEditor;
@@ -1280,6 +1305,12 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
         top.bogey.touch_tool.utils.DevDiag.mark("scene.loadTask " + task.getTitle());
         this.scene.loadTask(task, true);
         double dNanoTime = (System.nanoTime() - jNanoTime) / 1000000.0d;
+        int matched = 0;
+        for (String sceneActionId : this.scene.nodeMap.keySet()) {
+            if (top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(sceneActionId) != null) matched++;
+        }
+        top.bogey.touch_tool.utils.DevDiag.log("run", "results=" + top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().size()
+                + " sceneCards=" + this.scene.nodeMap.size() + " matched=" + matched);
         top.bogey.touch_tool.utils.DevDiag.log("canvas", "loaded cards=" + (this.scene.regularNodes.size() + this.scene.memoNodes.size()) + " ms=" + String.format(java.util.Locale.US, "%.1f", dNanoTime));
         BlueprintPerfMonitor blueprintPerfMonitor = this.perfMonitor;
         String title = task.getTitle();

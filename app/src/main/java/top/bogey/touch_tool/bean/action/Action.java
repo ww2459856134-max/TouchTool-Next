@@ -225,6 +225,15 @@ public abstract class Action extends Identity implements PinListener {
     public abstract void execute(TaskRunnable runnable, Pin pin);
 
     public void executeNext(TaskRunnable runnable, Pin pin) {
+        // 本动作到此结束：走「未达成」针脚记为未达成，其余记为成功
+        String finishTaskId = runnable.getStartTask() == null ? null : runnable.getStartTask().getId();
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().record(
+                this,
+                isUnachievedPin(pin)
+                        ? top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_UNACHIEVED
+                        : top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS,
+                finishTaskId);
+
         beforeExecuteNext(runnable, pin);
 
         if (runnable.isCurrentInterrupt()) return;
@@ -239,7 +248,28 @@ public abstract class Action extends Identity implements PinListener {
         runnable.addExecuteProgress(action);
         runnable.addDebugLog(action, 1);
         action.resetReturnValue(runnable, linkedPin);
-        action.execute(runnable, linkedPin);
+        // 记录运行结果，蓝图卡片据此显示运行角标
+        String runTaskId = runnable.getStartTask() == null ? null : runnable.getStartTask().getId();
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().markStart(action);
+        try {
+            action.execute(runnable, linkedPin);
+            // 执行过程中已经记过结果（比如走了未达成分支）就不要覆盖成成功
+            if (!top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().wasRecorded(action)) {
+                top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance()
+                        .record(action, top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS, runTaskId);
+            }
+        } catch (RuntimeException e) {
+            top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance()
+                    .record(action, top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_ERROR, runTaskId);
+            throw e;
+        }
+    }
+
+    /** 这个针脚是不是「未达成」的失败分支（各动作的 elsePin）。 */
+    public boolean isUnachievedPin(Pin pin) {
+        if (pin == null) return false;
+        if (!(pin.getValue() instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_execute.PinExecute)) return false;
+        return pin.getTitleId() == top.bogey.touch_tool.R.string.if_action_else;
     }
 
     public void beforeExecuteNext(TaskRunnable runnable, Pin pin) {

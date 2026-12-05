@@ -44,6 +44,9 @@ public class MainApplication extends Application implements Thread.UncaughtExcep
         // 创建外部存储的应用专属目录，方便用户自行往里放文件
         AppUtil.initExternalDir(this);
         top.bogey.touch_tool.utils.DevDiag.init(this);
+        // 副屏清理改到「虚拟副屏」页面按需执行：
+        // 启动阶段连 Shizuku、跑 dumpsys 属于重活，一旦卡住会拖到 ANR，
+        // 而无障碍服务跑在本进程里，进程被系统杀掉重启就表现为白屏闪退循环。
 
         handler = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler(this);

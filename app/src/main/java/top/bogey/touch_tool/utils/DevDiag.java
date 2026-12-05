@@ -31,7 +31,7 @@ import java.util.Locale;
 public final class DevDiag {
     private static final String TAG = "DevDiag";
     private static final String OUT_DIR = "/sdcard/Download/DSH-Go";
-    private static final String OUT_FILE = "dev-diag.log";
+    private static final String OUT_FILE = "dev-diag";
     private static final long BEAT_MS = 500;
     private static final long STALL_MS = 2500;
 
@@ -86,7 +86,8 @@ public final class DevDiag {
     private static File prepareFile(File dir) {
         try {
             if (!dir.exists()) dir.mkdirs();
-            File file = new File(dir, OUT_FILE);
+            String stamp = new SimpleDateFormat("MMdd-HHmmss", Locale.US).format(new Date());
+            File file = new File(dir, "dev-diag-" + stamp + ".log");
             if (file.exists() && !file.delete()) return null;
             try (FileWriter writer = new FileWriter(file, true)) {
                 writer.write("# dev diag " + TIME.format(new Date()) + "\n");

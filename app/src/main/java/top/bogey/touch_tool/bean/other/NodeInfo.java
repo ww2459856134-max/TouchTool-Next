@@ -15,6 +15,7 @@ import java.util.Stack;
 import java.util.regex.Pattern;
 
 import top.bogey.touch_tool.MainApplication;
+import top.bogey.touch_tool.utils.AppLog;
 import top.bogey.touch_tool.service.MainAccessibilityService;
 import top.bogey.touch_tool.utils.AppUtil;
 import top.bogey.touch_tool.utils.tree.ITreeNodeData;
@@ -155,6 +156,33 @@ public class NodeInfo extends SimpleNodeInfo implements ITreeNodeData {
         List<NodeInfo> rootNodes = new ArrayList<>();
         for (AccessibilityNodeInfo window : AppUtil.getWindows(MainApplication.getInstance().getService())) {
             rootNodes.add(new NodeInfo(window));
+        }
+        return rootNodes;
+    }
+
+    /**
+     * 按屏幕取窗口根节点。displayId=0 表示主屏。
+     * 无障碍的 getWindows() 只给主屏，跨屏要用 getWindowsOnAllDisplays()。
+     */
+    public static List<NodeInfo> getWindows(int displayId) {
+        List<NodeInfo> rootNodes = new ArrayList<>();
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null) return rootNodes;
+        try {
+            android.util.SparseArray<List<android.view.accessibility.AccessibilityWindowInfo>> all = service.getWindowsOnAllDisplays();
+            if (all == null) return rootNodes;
+            for (int i = 0; i < all.size(); i++) {
+                int id = all.keyAt(i);
+                if (displayId > 0 && id != displayId) continue;
+                List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
+                if (windows == null) continue;
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    AccessibilityNodeInfo root = window.getRoot();
+                    if (root != null) rootNodes.add(new NodeInfo(root));
+                }
+            }
+        } catch (Throwable throwable) {
+            AppLog.e(throwable);
         }
         return rootNodes;
     }

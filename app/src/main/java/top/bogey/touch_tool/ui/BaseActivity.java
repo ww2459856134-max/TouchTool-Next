@@ -291,10 +291,22 @@ public class BaseActivity extends AppCompatActivity {
         }
     }
 
+    /** 上次尝试拉起无障碍服务的时间：避免界面反复重建时来回切开关，把应用自己重启成循环。 */
+    private static long lastAccessibilityRecoverTs = 0L;
+
     public void restartAccessibilityServiceBySecurePermission() {
         // 界面打开时尝试恢复无障碍服务
         // 如果应用服务设置关闭了，就啥都不管
         if (!SettingSaver.APP_SERVICE.get()) return;
+
+        // 服务已经在跑就不用管
+        if (top.bogey.touch_tool.MainApplication.getInstance().getService() != null) return;
+
+        // 一分钟内只尝试一次：写 secure settings 会让系统重启无障碍服务，
+        // 而服务跑在本进程里，等于把应用自己也重启一遍，界面还没画出来就再来一次就成了闪退
+        long now = System.currentTimeMillis();
+        if (now - lastAccessibilityRecoverTs < 60_000L) return;
+        lastAccessibilityRecoverTs = now;
 
         // 是否有权限去重启无障碍服务
         if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) return;

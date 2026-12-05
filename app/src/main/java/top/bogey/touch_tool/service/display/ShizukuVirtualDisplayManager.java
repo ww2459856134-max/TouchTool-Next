@@ -1,0 +1,661 @@
+package top.bogey.touch_tool.service.display;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import top.bogey.touch_tool.bean.save.setting.SettingSave;
+import top.bogey.touch_tool.bean.save.setting.SettingSaver;
+import top.bogey.touch_tool.service.super_user.CmdResult;
+import top.bogey.touch_tool.service.super_user.ISuperUser;
+import top.bogey.touch_tool.service.super_user.SuperUser;
+import top.bogey.touch_tool.utils.AppLog;
+
+/**
+ * 虚拟副屏管理（统一版）：全部走 shell 进程里的隐藏 API 建屏。
+ *
+ * 之前那套 settings overlay_display_devices 已废弃——它是主屏镜像，会套娃、关不掉、
+ * 跨重启残留，而且拿不到画面。这里只在启动时清理它留下的残留设置。
+ */
+public class ShizukuVirtualDisplayManager {
+    public static final String KEY = "overlay_display_devices";
+    public static final String PRESET_PORTRAIT_1080 = "1080x1920/320";
+    public static final String PRESET_PORTRAIT_720 = "720x1280/320";
+    public static final String PRESET_LANDSCAPE_900 = "1600x900/300";
+
+    private static final SettingSave<String> PRESET_SPECS = new SettingSave<>("VD_PRESET_SPECS", "");
+    private static final SettingSave<String> PRESET_PACKAGES = new SettingSave<>("VD_PRESET_PACKAGES", "");
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    /** 正在运行的真实虚拟屏，键是 displayId。 */
+    private static final Map<Integer, Session> SESSIONS = new LinkedHashMap<>();
+    private static final Map<String, String> COMPONENT_CACHE = new LinkedHashMap<>();
+    /** 会话增删时通知（前台服务据此更新通知/决定是否停服务）。 */
+    private static final java.util.List<Runnable> SESSION_LISTENERS = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    public static void addSessionListener(Runnable listener) {
+        if (listener != null) SESSION_LISTENERS.add(listener);
+    }
+
+    public static void removeSessionListener(Runnable listener) {
+        if (listener != null) SESSION_LISTENERS.remove(listener);
+    }
+
+    private static void notifySessionsChanged() {
+        for (Runnable listener : SESSION_LISTENERS) {
+            try {
+                listener.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public interface Callback<T> {
+        void onResult(T value, String error);
+    }
+
+    public interface Task<T> {
+        T run() throws Exception;
+    }
+
+    public static final class Session {
+        public final int displayId;
+        public final int width;
+        public final int height;
+        public final int dpi;
+        public final MirrorDisplaySession mirror;
+        public String packageName;
+        public String component;
+
+        Session(int displayId, MirrorDisplaySession mirror) {
+            this.displayId = displayId;
+            this.mirror = mirror;
+            this.width = mirror.getWidth();
+            this.height = mirror.getHeight();
+            this.dpi = mirror.getDpi();
+        }
+
+        public String summary() {
+            String base = "副屏 #" + displayId + "　" + width + "×" + height;
+            return packageName == null || packageName.isEmpty() ? base : base + "　运行 " + packageName;
+        }
+    }
+
+    public static <T> void async(Context context, Callback<T> callback, Task<T> task) {
+        new Thread(() -> {
+            T value = null;
+            String error = null;
+            try {
+                if (!ensureShizuku(context)) {
+                    error = "Shizuku 未授权或未连接";
+                } else {
+                    value = task.run();
+                }
+            } catch (Throwable throwable) {
+                AppLog.e(throwable);
+                error = throwable.getMessage();
+            }
+            final T finalValue = value;
+            final String finalError = error;
+            MAIN.post(() -> callback.onResult(finalValue, finalError));
+        }, "vd-manager").start();
+    }
+
+    public static boolean ensureShizuku(Context context) {
+        if (SettingSaver.PERMISSION_SUPER_USER.get() != 1) return false;
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser == null) return false;
+        if (superUser.isValid()) return true;
+        final CountDownLatch latch = new CountDownLatch(1);
+        try {
+            superUser.init(result -> latch.countDown());
+        } catch (Throwable throwable) {
+            return false;
+        }
+        try {
+            latch.await(30, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        for (int i = 0; i < 10; i++) {
+            if (superUser.isValid()) return true;
+            try {
+                Thread.sleep(500L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return superUser.isValid();
+    }
+
+    public static String run(String command) {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser == null) return null;
+        CmdResult result = superUser.runCommand(command);
+        String output = result == null ? null : result.getOutput();
+        log("cmd=" + command + " ok=" + (result != null && result.getResult()) + " out=" + output);
+        return output;
+    }
+
+    public static String runScript(String... commands) {
+        StringBuilder script = new StringBuilder();
+        for (String command : commands) {
+            if (command == null || command.isEmpty()) continue;
+            script.append('\'').append(command.replace("'", "'\\''")).append("'; ");
+        }
+        return run("sh -c \"" + script.toString().replace("\"", "\\\"") + "\"");
+    }
+
+    private static long lastLogMs = 0L;
+    private static int droppedLogs = 0;
+
+    /** 限流写日志：高频路径（触摸）每秒最多一条，避免每帧一次文件 IO。 */
+    private static void log(String line) {
+        long now = System.currentTimeMillis();
+        if (now - lastLogMs < 1000L) {
+            droppedLogs++;
+            return;
+        }
+        lastLogMs = now;
+        if (droppedLogs > 0) {
+            line = line + "（前 1s 省略 " + droppedLogs + " 条）";
+            droppedLogs = 0;
+        }
+        try {
+            java.io.File dir = new java.io.File("/sdcard/Download/DSH-Go");
+            if (!dir.exists()) dir.mkdirs();
+            java.io.File file = new java.io.File(dir, "vd-manager.log");
+            if (file.exists() && file.length() > 512 * 1024) {
+                java.io.File backup = new java.io.File(dir, "vd-manager.log.1");
+                backup.delete();
+                file.renameTo(backup);
+            }
+            try (java.io.FileWriter writer = new java.io.FileWriter(file, true)) {
+                writer.write(new java.text.SimpleDateFormat("MM-dd HH:mm:ss.SSS", java.util.Locale.US).format(new java.util.Date())
+                        + " " + line + "\n");
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static List<Session> listSessions() {
+        synchronized (SESSIONS) {
+            return new ArrayList<>(SESSIONS.values());
+        }
+    }
+
+    public static Session getSession(int displayId) {
+        synchronized (SESSIONS) {
+            return SESSIONS.get(displayId);
+        }
+    }
+
+    /** 建一块真实虚拟屏，返回 displayId。耗时较长，需在后台线程调用。 */
+    public static int createDisplay(String preset) throws Exception {
+        if (listSessions().size() >= 3) throw new Exception("最多同时开 3 块副屏");
+        int[] size = parsePreset(preset);
+        MirrorDisplaySession mirror = new MirrorDisplaySession();
+        mirror.start(size[0], size[1], size[2], null);
+        int displayId = mirror.getDisplayId();
+        if (displayId <= 0) {
+            mirror.stop();
+            String reason = "";
+            ISuperUser superUser = SuperUser.getInstance();
+            if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+                reason = shizuku.getLastVirtualDisplayError();
+            }
+            throw new Exception("建屏失败 displayId=" + displayId + (reason == null || reason.isEmpty() ? "" : "：" + reason));
+        }
+        Session session = new Session(displayId, mirror);
+        synchronized (SESSIONS) {
+            SESSIONS.put(displayId, session);
+        }
+        notifySessionsChanged();
+        return displayId;
+    }
+
+    /** "1080x1920/320" → {1080, 1920, 320} */
+    private static int[] parsePreset(String preset) throws Exception {
+        try {
+            String[] parts = preset.split("/");
+            String[] wh = parts[0].split("x");
+            return new int[]{Integer.parseInt(wh[0]), Integer.parseInt(wh[1]), Integer.parseInt(parts[1])};
+        } catch (Throwable throwable) {
+            throw new Exception("分辨率配置不合法：" + preset);
+        }
+    }
+
+    public static void closeDisplay(int displayId) {
+        Session session;
+        synchronized (SESSIONS) {
+            session = SESSIONS.remove(displayId);
+        }
+        if (session == null) return;
+        try {
+            session.mirror.setFrameListener(null);
+            session.mirror.stop();
+        } catch (Throwable throwable) {
+            AppLog.e(throwable);
+        }
+        notifySessionsChanged();
+    }
+
+    public static void closeAll() {
+        for (Session session : listSessions()) {
+            closeDisplay(session.displayId);
+        }
+    }
+
+    /** 把应用拉到指定副屏：优先用 ActivityOptions 在应用进程内启动，其次回退 am start。 */
+    public static String launchApp(Context context, int displayId, String packageName) {
+        if (displayId <= 0) return "副屏无效，不能启动应用";
+        Session session = getSession(displayId);
+        if (session == null) return "副屏不存在";
+        String component = resolveComponent(packageName);
+        if (!isSafeComponent(component)) return "包名或组件不合法：" + packageName;
+        boolean launched = false;
+        if (context != null) {
+            try {
+                android.content.Intent intent = context.getPackageManager().getLaunchIntentForPackage(packageName);
+                if (intent != null) {
+                    intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    android.app.ActivityOptions options = android.app.ActivityOptions.makeBasic();
+                    options.setLaunchDisplayId(displayId);
+                    context.startActivity(intent, options.toBundle());
+                    launched = true;
+                }
+            } catch (Throwable throwable) {
+                log("ActivityOptions 启动失败：" + throwable);
+            }
+        }
+        if (!launched) {
+            run("am start --display " + displayId + " -n " + component);
+        }
+        session.packageName = packageName;
+        session.component = component;
+        return null;
+    }
+
+    public static String launchOnAll(String packageName) {
+        List<Session> sessions = listSessions();
+        if (sessions.isEmpty()) return "没有可用的副屏";
+        String component = resolveComponent(packageName);
+        if (!isSafeComponent(component)) return "包名或组件不合法：" + packageName;
+        List<String> commands = new ArrayList<>();
+        for (Session session : sessions) {
+            commands.add("am start --display " + session.displayId + " -n " + component);
+            session.packageName = packageName;
+            session.component = component;
+        }
+        runScript(commands.toArray(new String[0]));
+        return null;
+    }
+
+    /**
+     * 已停用：把 launcher 启动到副屏会让它在主屏重建工作区，
+     * 表现为“主屏图标排序被打乱”。副屏需要“回到某个界面”时请直接启动目标应用。
+     */
+    @Deprecated
+    public static String launchHome(android.content.Context context, int displayId) {
+        return "副屏不支持打开桌面（会影响主屏桌面布局）";
+    }
+
+    @Deprecated
+    public static String launchHome(int displayId) {
+        return "副屏不支持打开桌面（会影响主屏桌面布局）";
+    }
+
+    public static void tap(int displayId, int x, int y) {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            if (shizuku.injectTap(displayId, x, y)) {
+                log("injectTap ok display=" + displayId + " x=" + x + " y=" + y);
+                return;
+            }
+            log("injectTap 失败，回退 input -d");
+        }
+        run("input -d " + displayId + " tap " + x + " " + y);
+    }
+
+    public static void swipe(int displayId, int x1, int y1, int x2, int y2, int duration) {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            if (shizuku.injectSwipe(displayId, x1, y1, x2, y2, duration)) {
+                log("injectSwipe ok display=" + displayId);
+                return;
+            }
+            log("injectSwipe 失败，回退 input -d");
+        }
+        run("input -d " + displayId + " swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + duration);
+    }
+
+    /** 是否优先走 InputManager 注入；一旦失败就固定走 shell，避免每条事件都试错。 */
+    private static volatile boolean preferInputManager = true;
+
+    /** 本轮手势是否注入成功，失败时在 UP 时回退成单点点击。 */
+    private static boolean gestureOk = true;
+    private static boolean gestureMoved = false;
+    private static int gestureStartX = 0;
+    private static int gestureStartY = 0;
+    private static long gestureStartTs = 0L;
+
+    public static void touchDown(int displayId, int x, int y) {
+        gestureMoved = false;
+        gestureOk = false;
+        gestureStartX = x;
+        gestureStartY = y;
+        gestureStartTs = System.currentTimeMillis();
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            // InputManager 生效时只有 1~2ms；不生效才退回 shell 的 motionevent
+            if (preferInputManager) {
+                gestureOk = shizuku.injectDown(displayId, x, y);
+                if (!gestureOk) {
+                    preferInputManager = false;
+                    log("InputManager 注入不可用，改用 shell motionevent");
+                }
+            }
+            if (!gestureOk) gestureOk = shizuku.injectMotion(displayId, 0, x, y);
+            log("touchDown ok=" + gestureOk + " display=" + displayId + " x=" + x + " y=" + y);
+            startSender(displayId);
+        }
+    }
+
+    // 只保留最新位置，由发送线程按帧率取走，避免 MOVE 堆积造成越来越滞后
+    private static volatile int pendingX;
+    private static volatile int pendingY;
+    private static volatile boolean pendingDirty;
+    private static volatile boolean senderRunning;
+    private static Thread senderThread;
+    /** 最近一次 MOVE 注入往返耗时，界面上可显示。 */
+    private static volatile long inputLatencyMs = 0L;
+
+    public static long getInputLatencyMs() {
+        return inputLatencyMs;
+    }
+
+    public static void touchMove(int displayId, int x, int y) {
+        gestureMoved = true;
+        if (preferInputManager) {
+            // 直注只要 1~2ms，直接下发，不必等合并
+            ISuperUser superUser = SuperUser.getInstance();
+            if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+                gestureOk &= shizuku.injectMove(displayId, x, y);
+            }
+            return;
+        }
+        pendingX = x;
+        pendingY = y;
+        pendingDirty = true;
+    }
+
+    private static void startSender(int displayId) {
+        stopSender();
+        senderRunning = true;
+        senderThread = new Thread(() -> {
+            while (senderRunning) {
+                try {
+                    Thread.sleep(16L);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+                if (!pendingDirty) continue;
+                pendingDirty = false;
+                int x = pendingX;
+                int y = pendingY;
+                ISuperUser superUser = SuperUser.getInstance();
+                if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+                    long start = System.currentTimeMillis();
+                    boolean ok = false;
+                    if (preferInputManager) {
+                        ok = shizuku.injectMove(displayId, x, y);
+                    }
+                    if (!ok) ok = shizuku.injectMotion(displayId, 1, x, y);
+                    inputLatencyMs = System.currentTimeMillis() - start;
+                    gestureOk &= ok;
+                }
+            }
+        }, "vd-touch-sender");
+        senderThread.start();
+    }
+
+    private static void stopSender() {
+        senderRunning = false;
+        Thread thread = senderThread;
+        senderThread = null;
+        if (thread != null) {
+            try {
+                thread.join(200L);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        pendingDirty = false;
+    }
+
+    public static void touchUp(int displayId, int x, int y) {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            stopSender();
+            boolean upOk = false;
+            if (preferInputManager) upOk = shizuku.injectUp(displayId, x, y);
+            if (!upOk) upOk = shizuku.injectMotion(displayId, 2, x, y);
+            log("touchUp ok=" + upOk + " gestureOk=" + gestureOk + " moved=" + gestureMoved);
+            if (!gestureOk || !upOk) {
+                // 分步手势没被受理：位移大的按滑动补发，否则按点击补发
+                int dx = Math.abs(x - gestureStartX);
+                int dy = Math.abs(y - gestureStartY);
+                long held = System.currentTimeMillis() - gestureStartTs;
+                if (gestureMoved && (dx > 12 || dy > 12)) {
+                    int duration = (int) Math.max(120L, Math.min(1200L, held));
+                    run("input -d " + displayId + " swipe " + gestureStartX + " " + gestureStartY + " " + x + " " + y + " " + duration);
+                } else if (held > 600L) {
+                    // 长按：原地 swipe 撑满按住时长
+                    run("input -d " + displayId + " swipe " + x + " " + y + " " + x + " " + y + " " + Math.min(3000L, held));
+                } else if (!shizuku.injectTap(displayId, x, y)) {
+                    run("input -d " + displayId + " tap " + x + " " + y);
+                }
+            }
+        }
+    }
+
+    /** ASCII 直接 input text；含中文等字符时写剪贴板再发粘贴键（shell 的 input text 不支持非 ASCII）。 */
+    public static void inputText(android.content.Context context, int displayId, String text) {
+        if (text == null || text.isEmpty()) return;
+        boolean ascii = true;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) > 0x7F) {
+                ascii = false;
+                break;
+            }
+        }
+        if (ascii) {
+            String escaped = text.replace("'", "'\\''").replace(" ", "%s");
+            run("input -d " + displayId + " text '" + escaped + "'");
+            return;
+        }
+        if (context != null) {
+            try {
+                android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager) context.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("vd", text));
+                }
+            } catch (Throwable throwable) {
+                log("写剪贴板失败：" + throwable);
+            }
+        }
+        pressKey(displayId, 279);
+    }
+
+    public static void pressKey(int displayId, int keyCode) {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            if (shizuku.injectKey(displayId, keyCode)) return;
+        }
+        run("input -d " + displayId + " keyevent " + keyCode);
+    }
+
+    /** 保存当前布局（分辨率 + 每块屏的应用），供一键恢复。 */
+    public static void savePreset() {
+        List<Session> sessions = listSessions();
+        StringBuilder specs = new StringBuilder();
+        StringBuilder packages = new StringBuilder();
+        for (Session session : sessions) {
+            specs.append(session.width).append('x').append(session.height).append('/').append(session.dpi).append(',');
+            packages.append(session.packageName == null ? "" : session.packageName).append(',');
+        }
+        PRESET_SPECS.set(specs.toString());
+        PRESET_PACKAGES.set(packages.toString());
+    }
+
+    public static boolean hasPreset() {
+        String specs = PRESET_SPECS.get();
+        return specs != null && !specs.isEmpty();
+    }
+
+    public static String applyPreset() throws Exception {
+        String specs = PRESET_SPECS.get();
+        if (specs == null || specs.isEmpty()) return "还没有保存过预设";
+        closeAll();
+        String packages = PRESET_PACKAGES.get();
+        String[] names = packages == null ? new String[0] : packages.split(",", -1);
+        int index = 0;
+        for (String spec : specs.split(",")) {
+            String item = spec.trim();
+            if (item.isEmpty()) continue;
+            int displayId = createDisplay(item);
+            if (index < names.length && !names[index].trim().isEmpty()) {
+                // 预设恢复时没有 Activity 上下文，退回 am start
+                run("am start --display " + displayId + " -n " + resolveComponent(names[index].trim()));
+            }
+            index++;
+        }
+        return null;
+    }
+
+    /**
+     * 清理旧版残留：overlay_display_devices 是主屏镜像，跨重启保留。
+     * 值正好是我们用过的预设时才删，避免误删用户自己的设置。
+     */
+    /** 清掉 shell 服务里所有遗留的虚拟屏（App 重启后会话表丢了，但 display 还在）。 */
+    /**
+     * 销毁副屏前先把它上面的应用停掉。
+     * 否则 display 被移除时，系统会把这些任务迁回主屏——
+     * 表现就是“一打开 App 就跳到设置页”，或者桌面被重建导致图标乱序。
+     */
+    public static void cleanTasksOnVirtualDisplays() {
+        try {
+            String dump = run("dumpsys window displays | grep -E \"Display: mDisplayId=|mCurrentFocus=\"");
+            if (dump == null) return;
+            int current = -1;
+            java.util.Set<String> packages = new java.util.HashSet<>();
+            for (String line : dump.split("\n")) {
+                String text = line.trim();
+                if (text.startsWith("Display: mDisplayId=")) {
+                    try {
+                        String rest = text.substring("Display: mDisplayId=".length());
+                        int end = rest.indexOf(' ');
+                        current = Integer.parseInt(end > 0 ? rest.substring(0, end) : rest);
+                    } catch (NumberFormatException ignored) {
+                        current = -1;
+                    }
+                } else if (current > 0 && text.startsWith("mCurrentFocus=") && text.contains("/")) {
+                    int slash = text.indexOf('/');
+                    int space = text.lastIndexOf(' ', slash);
+                    String pkg = text.substring(space + 1, slash);
+                    if (isSafePackage(pkg)) packages.add(pkg);
+                }
+            }
+            for (String pkg : packages) {
+                run("am force-stop " + pkg);
+                log("销毁副屏前停止应用：" + pkg);
+            }
+        } catch (Throwable throwable) {
+            log("清理副屏任务失败：" + throwable);
+        }
+    }
+
+    public static void releaseOrphanDisplays() {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            // 先把副屏上的应用停掉，避免销毁时任务被迁回主屏
+            cleanTasksOnVirtualDisplays();
+            // 用户服务进程里创建过的虚拟屏会随进程退出被系统回收，
+            // 单纯调 releaseAll 只能清当前进程记录，历史残留清不掉。
+            shizuku.restartUserService();
+            log("已重启用户服务以释放遗留虚拟屏");
+        }
+    }
+
+    public static String diagnoseInjection() {
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+            String result = shizuku.diagnoseInjection();
+            log("注入诊断:\n" + result);
+            return result;
+        }
+        return "当前不是 Shizuku 通道";
+    }
+
+    public static boolean cleanupStale() {
+        String raw = run("settings get global " + KEY);
+        if (raw == null) return false;
+        String value = raw.trim();
+        if (value.isEmpty() || value.contains("null") || value.contains("Invalid")) return false;
+        boolean ours = false;
+        for (String spec : value.split(",")) {
+            String item = spec.trim();
+            if (item.equals(PRESET_PORTRAIT_1080) || item.equals(PRESET_PORTRAIT_720) || item.equals(PRESET_LANDSCAPE_900)) {
+                ours = true;
+            } else if (!item.isEmpty()) {
+                ours = false;
+                break;
+            }
+        }
+        if (!ours) return false;
+        run("settings delete global " + KEY);
+        return true;
+    }
+
+    // ---- 内部工具 ----
+
+    private static final java.util.regex.Pattern SAFE_PACKAGE = java.util.regex.Pattern.compile("^[A-Za-z0-9._]+$");
+    private static final java.util.regex.Pattern SAFE_COMPONENT = java.util.regex.Pattern.compile("^[A-Za-z0-9._]+/[A-Za-z0-9._$]+$");
+
+    private static boolean isSafePackage(String packageName) {
+        return packageName != null && SAFE_PACKAGE.matcher(packageName).matches();
+    }
+
+    private static boolean isSafeComponent(String component) {
+        return component != null && SAFE_COMPONENT.matcher(component).matches();
+    }
+
+    private static String resolveComponent(String packageName) {
+        if (!isSafePackage(packageName)) return null;
+        String cached = COMPONENT_CACHE.get(packageName);
+        if (cached != null) return cached;
+        String output = run("cmd package resolve-activity --brief " + packageName);
+        String component = lastComponent(output);
+        if (component != null) COMPONENT_CACHE.put(packageName, component);
+        return component;
+    }
+
+    private static String lastComponent(String output) {
+        if (output == null) return null;
+        String[] lines = output.trim().split("\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String line = lines[i].trim();
+            if (line.contains("/")) return line;
+        }
+        return null;
+    }
+}

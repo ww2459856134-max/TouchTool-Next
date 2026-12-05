@@ -1,11 +1,9 @@
-# 构建产物
-build/
-.gradle/
-.cxx/
-.externalNativeBuild/
-*.apk
-*.aab
 *.iml
-.idea/
-local.properties
+.gradle
+.idea
 .DS_Store
+.externalNativeBuild
+.cxx
+/build
+/captures
+local.properties

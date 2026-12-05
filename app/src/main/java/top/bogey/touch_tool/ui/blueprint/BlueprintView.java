@@ -465,6 +465,10 @@ public class BlueprintView extends Fragment {
             // 瓦片模式暂时停用，菜单项一并隐藏
             menuItemFindItem4.setVisible(false);
         }
+        MenuItem menuItemRunBadge = popupMenu.getMenu().findItem(R.id.taskRunBadge);
+        if (menuItemRunBadge != null) {
+            menuItemRunBadge.setChecked(SettingSaver.BLUEPRINT_RUN_BADGE.get());
+        }
         MenuItem menuItemFindItem5 = popupMenu.getMenu().findItem(R.id.taskStressTest);
         if (menuItemFindItem5 != null) {
             menuItemFindItem5.setVisible(top.bogey.touch_tool.utils.DevDiag.enabled());
@@ -506,6 +510,17 @@ public class BlueprintView extends Fragment {
             SettingSaver.BLUEPRINT_SHOW_MINIMAP.set(Boolean.valueOf(z2));
             this.canvas.setMinimapVisible(z2);
             menuItem.setChecked(z2);
+            return true;
+        }
+        if (itemId == R.id.taskVirtualDisplay) {
+            startActivity(new android.content.Intent(requireContext(), top.bogey.touch_tool.ui.display.VirtualDisplayActivity.class));
+            return true;
+        }
+        if (itemId == R.id.taskRunBadge) {
+            boolean checked = !SettingSaver.BLUEPRINT_RUN_BADGE.get();
+            SettingSaver.BLUEPRINT_RUN_BADGE.set(checked);
+            menuItem.setChecked(checked);
+            this.canvas.refreshPinView();
             return true;
         }
         if (itemId == R.id.taskStressTest) {
