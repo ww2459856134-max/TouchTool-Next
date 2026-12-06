@@ -122,18 +122,18 @@ public class ShizukuService extends IShizukuService.Stub {
         try {
             Object callback = displayTokens.get(displayId);
             if (callback == null) return "display " + displayId + " 不存在或已释放";
-            Object token = callback.getClass().getMethod("asBinder").invoke(callback);
             Object displayManager = getDisplayManagerProxy();
+            // IDisplayManager.setVirtualDisplaySurface(IVirtualDisplayCallback, Surface)——
+            // 第一参数是回调接口（非 IBinder），直接传建屏时保存的 callback 代理
             for (Method method : displayManager.getClass().getMethods()) {
                 if (!"setVirtualDisplaySurface".equals(method.getName())) continue;
                 Class<?>[] types = method.getParameterTypes();
-                if (types.length == 2 && types[0] == IBinder.class && types[1] == Surface.class) {
-                    method.setAccessible(true);
-                    method.invoke(displayManager, token, surface);
-                    Log.i(TAG, "display " + displayId + " Surface 已切换");
-                    shellLog("display " + displayId + " Surface 已切换");
-                    return "";
-                }
+                if (types.length != 2 || types[1] != Surface.class) continue;
+                method.setAccessible(true);
+                method.invoke(displayManager, callback, surface);
+                Log.i(TAG, "display " + displayId + " Surface 已切换");
+                shellLog("display " + displayId + " Surface 已切换");
+                return "";
             }
             return "ROM 未提供 setVirtualDisplaySurface";
         } catch (Throwable throwable) {
