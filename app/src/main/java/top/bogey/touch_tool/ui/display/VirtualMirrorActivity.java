@@ -417,10 +417,19 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
                 if (root == null) continue;
                 android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(root, 0);
-                if (found != null) return found;
+                if (found != null) {
+                    // 提前返回也要带上诊断，否则状态栏只剩"IME收·"后面一片空白
+                    diag.append("窗").append(windows.size()).append("焦").append(focusedWindows)
+                            .append("·有聚焦输入框");
+                    return found;
+                }
                 if (window.isFocused()) {
                     android.view.accessibility.AccessibilityNodeInfo editable = findFirstEditable(root, 0);
-                    if (editable != null) return editable;
+                    if (editable != null) {
+                        diag.append("窗").append(windows.size()).append("焦").append(focusedWindows)
+                                .append("·持焦窗有输入框");
+                        return editable;
+                    }
                 }
                 // 第三级候选：记录所有可见可编辑节点，最后取最靠下的
                 java.util.List<android.view.accessibility.AccessibilityNodeInfo> editables = new java.util.ArrayList<>();
