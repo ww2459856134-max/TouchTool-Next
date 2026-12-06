@@ -14,7 +14,9 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.textview.MaterialTextView;
 
+import top.bogey.touch_tool.MainApplication;
 import top.bogey.touch_tool.R;
+import top.bogey.touch_tool.service.MainAccessibilityService;
 import top.bogey.touch_tool.service.display.MirrorDisplaySession;
 import top.bogey.touch_tool.service.display.ShizukuVirtualDisplayManager;
 
@@ -44,6 +46,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private int lastTapX = -1;
     private int lastTapY = -1;
     private volatile boolean imeVisible = false;
+    private long lastAutoRescueMs = 0L;
+    // 输入法自动修复用独立线程：a11y 遍历耗时，不能占着触摸队列
+    private final java.util.concurrent.ExecutorService imeExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "vd-ime-auto"));
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -238,6 +244,60 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         lastTapX = p[0];
         lastTapY = p[1];
         touchExecutor.execute(() -> ShizukuVirtualDisplayManager.touchUp(id, p[0], p[1]));
+        // 自动修复：副屏输入框聚焦了键盘却没弹（IME 状态卡死），800ms 后检测并自动救回
+        scheduleImeAutoRescue(p[0], p[1]);
+    }
+
+    /** 点按副屏后延迟检查：聚焦的是输入框但键盘没弹，就自动重启输入法并重放点击。 */
+    private void scheduleImeAutoRescue(int x, int y) {
+        mainHandler.postDelayed(() -> {
+            if (imeVisible || isFinishing()) return;
+            int displayId = attachedDisplayId;
+            if (displayId <= 0) return;
+            if (System.currentTimeMillis() - lastAutoRescueMs < 4000L) return;
+            imeExecutor.execute(() -> {
+                if (imeVisible || !findFocusedEditableOnDisplay(displayId)) return;
+                lastAutoRescueMs = System.currentTimeMillis();
+                mainHandler.post(() -> Toast.makeText(this, "输入框没唤起键盘，正在修复…", Toast.LENGTH_SHORT).show());
+                runImeRescue(displayId, x, y);
+            });
+        }, 800L);
+    }
+
+    /** 副屏上是否存在聚焦且可编辑的节点（判断用户是不是点在了输入框上）。 */
+    private boolean findFocusedEditableOnDisplay(int displayId) {
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null || !service.isEnabled()) return false;
+        try {
+            android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
+                    service.getWindowsOnAllDisplays();
+            if (all == null) return false;
+            for (int i = 0; i < all.size(); i++) {
+                if (all.keyAt(i) != displayId) continue;
+                java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
+                if (windows == null) continue;
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                    if (root != null && findFocusedEditable(root, 0) != null) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 深度优先找"聚焦且可编辑"的节点。 */
+    private static android.view.accessibility.AccessibilityNodeInfo findFocusedEditable(
+            android.view.accessibility.AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 40) return null;
+        if (node.isFocused() && node.isEditable()) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(child, depth + 1);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     /**
@@ -254,36 +314,35 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         final int tapX = lastTapX;
         final int tapY = lastTapY;
         Toast.makeText(this, "正在重置输入法…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            String error = ShizukuVirtualDisplayManager.restartImeService();
+        new Thread(() -> runImeRescue(displayId, tapX, tapY), "vd-ime").start();
+    }
+
+    /** 修复核心：重启输入法服务 → 重放点击 → 未弹出再重放一轮，最后播报结果。 */
+    private void runImeRescue(int displayId, int tapX, int tapY) {
+        String error = ShizukuVirtualDisplayManager.restartImeService();
+        if (error != null) {
+            mainHandler.post(() -> Toast.makeText(this, "重置失败：" + error, Toast.LENGTH_SHORT).show());
+            return;
+        }
+        try {
+            Thread.sleep(700L);
+        } catch (InterruptedException ignored) {
+        }
+        for (int round = 0; round < 2; round++) {
+            if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
             try {
-                Thread.sleep(700L);
+                Thread.sleep(1100L);
             } catch (InterruptedException ignored) {
             }
-            if (error != null) {
-                String finalError = error;
-                mainHandler.post(() -> Toast.makeText(this, "重置失败：" + finalError, Toast.LENGTH_SHORT).show());
-                return;
+            if (imeVisible) break;
+            try {
+                Thread.sleep(400L);
+            } catch (InterruptedException ignored) {
             }
-            for (int round = 0; round < 2; round++) {
-                if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
-                try {
-                    Thread.sleep(1000L);
-                } catch (InterruptedException ignored) {
-                }
-                if (imeVisible) break;
-                if (round == 0 && tapX >= 0 && tapY >= 0) {
-                    // 没弹出来，等一下再重放一次点击
-                    try {
-                        Thread.sleep(500L);
-                    } catch (InterruptedException ignored) {
-                    }
-                }
-            }
-            mainHandler.post(() -> Toast.makeText(this,
-                    imeVisible ? "输入法已弹出" : "仍未弹出：先点一下输入框，再按一次弹键盘",
-                    Toast.LENGTH_LONG).show());
-        }, "vd-ime").start();
+        }
+        mainHandler.post(() -> Toast.makeText(this,
+                imeVisible ? "键盘已弹出" : "仍未弹出：先点一下输入框，再按一次弹键盘",
+                Toast.LENGTH_LONG).show());
     }
 
     private void tap(float fx, float fy) {
