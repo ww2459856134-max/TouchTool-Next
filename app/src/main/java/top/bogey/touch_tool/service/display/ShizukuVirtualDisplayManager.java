@@ -406,17 +406,33 @@ public class ShizukuVirtualDisplayManager {
     /**
      * 重启系统输入法服务：虚拟屏上输入法收起一次后就再也弹不起（IME 目标状态卡死）时，
      * force-stop 输入法进程让系统重建 IME 连接，下次点击输入框即可重新走完整弹出流程。
-     * 返回 null 表示成功，否则为错误描述。
+     * 成功返回输入法包名（供调用方轮询进程重启完成），失败返回 null。
      */
     public static String restartImeService() {
         try {
             String pkg = run("settings get secure default_input_method");
-            if (pkg == null || pkg.trim().isEmpty() || "null".equals(pkg.trim())) return "拿不到当前输入法";
-            run("am force-stop " + pkg.trim());
-            return null;
+            if (pkg == null || pkg.trim().isEmpty() || "null".equals(pkg.trim())) return null;
+            String trimmed = pkg.trim().split(":")[0];
+            run("am force-stop " + trimmed);
+            return trimmed;
         } catch (Throwable throwable) {
-            return throwable.getMessage();
+            return null;
         }
+    }
+
+    /** 轮询等待某进程重启完成（pidof 有输出即视为就绪），超时返回 false。 */
+    public static boolean waitForProcess(String pkg, long timeoutMs) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            String out = run("pidof " + pkg);
+            if (out != null && !out.trim().isEmpty() && !"null".equals(out.trim())) return true;
+            try {
+                Thread.sleep(200L);
+            } catch (InterruptedException ignored) {
+            }
+        }
+        return false;
     }
 
     /**

@@ -47,6 +47,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private int lastTapY = -1;
     private volatile boolean imeVisible = false;
     private long lastAutoRescueMs = 0L;
+    private long lastA11yHintMs = 0L;
     // 输入法自动修复用独立线程：a11y 遍历耗时，不能占着触摸队列
     private final java.util.concurrent.ExecutorService imeExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "vd-ime-auto"));
@@ -251,12 +252,21 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     /** 点按副屏后延迟检查：聚焦的是输入框但键盘没弹，就自动重启输入法并重放点击。 */
     private void scheduleImeAutoRescue(int x, int y) {
         mainHandler.postDelayed(() -> {
-            if (imeVisible || isFinishing()) return;
+            if (isImeVisible() || isFinishing()) return;
             int displayId = attachedDisplayId;
             if (displayId <= 0) return;
             if (System.currentTimeMillis() - lastAutoRescueMs < 4000L) return;
+            MainAccessibilityService service = MainApplication.getInstance().getService();
+            if (service == null || !service.isEnabled()) {
+                // 检测输入框、确认键盘全靠无障碍；服务掉了自动修复就是盲的，提示用户
+                if (System.currentTimeMillis() - lastA11yHintMs > 10000L) {
+                    lastA11yHintMs = System.currentTimeMillis();
+                    Toast.makeText(this, "无障碍服务未开启，无法自动唤起键盘，请先在系统设置里开启", Toast.LENGTH_LONG).show();
+                }
+                return;
+            }
             imeExecutor.execute(() -> {
-                if (imeVisible || !findFocusedEditableOnDisplay(displayId)) return;
+                if (isImeVisible() || !findFocusedEditableOnDisplay(displayId)) return;
                 lastAutoRescueMs = System.currentTimeMillis();
                 mainHandler.post(() -> Toast.makeText(this, "输入框没唤起键盘，正在修复…", Toast.LENGTH_SHORT).show());
                 runImeRescue(displayId, x, y);
@@ -317,32 +327,63 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         new Thread(() -> runImeRescue(displayId, tapX, tapY), "vd-ime").start();
     }
 
-    /** 修复核心：重启输入法服务 → 重放点击 → 未弹出再重放一轮，最后播报结果。 */
+    /** 修复核心：重启输入法进程 → 等进程起来 → 重放点击 → a11y 轮询确认弹出，未弹再重放一轮。 */
     private void runImeRescue(int displayId, int tapX, int tapY) {
-        String error = ShizukuVirtualDisplayManager.restartImeService();
-        if (error != null) {
-            mainHandler.post(() -> Toast.makeText(this, "重置失败：" + error, Toast.LENGTH_SHORT).show());
+        String imePackage = ShizukuVirtualDisplayManager.restartImeService();
+        if (imePackage == null) {
+            mainHandler.post(() -> Toast.makeText(this, "重置失败：拿不到当前输入法", Toast.LENGTH_SHORT).show());
             return;
         }
+        // 等输入法进程真正重启完成再重放点击，进程没就绪时点击不会触发弹出
+        ShizukuVirtualDisplayManager.waitForProcess(imePackage, 3000L);
         try {
-            Thread.sleep(700L);
+            Thread.sleep(400L);
         } catch (InterruptedException ignored) {
         }
         for (int round = 0; round < 2; round++) {
             if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
-            try {
-                Thread.sleep(1100L);
-            } catch (InterruptedException ignored) {
+            // 轮询确认弹出，最多等 2 秒；没有就再重放一轮
+            for (int i = 0; i < 7; i++) {
+                try {
+                    Thread.sleep(300L);
+                } catch (InterruptedException ignored) {
+                }
+                if (isImeVisible()) break;
             }
-            if (imeVisible) break;
+            if (isImeVisible()) break;
             try {
-                Thread.sleep(400L);
+                Thread.sleep(300L);
             } catch (InterruptedException ignored) {
             }
         }
         mainHandler.post(() -> Toast.makeText(this,
-                imeVisible ? "键盘已弹出" : "仍未弹出：先点一下输入框，再按一次弹键盘",
+                imeVisible ? "键盘已弹出" : "仍未弹出：请确认无障碍服务已开启，先点一下输入框再按弹键盘",
                 Toast.LENGTH_LONG).show());
+    }
+
+    /**
+     * 输入法是否可见：双信号取或。
+     * insets 回调在某些窗口模式下收不到，单靠它误判会导致已弹出的键盘被修复流程杀掉；
+     * 无障碍窗口列表里 IME 窗口（TYPE_INPUT_METHOD）只要显示就能查到，两个都查更稳。
+     */
+    private boolean isImeVisible() {
+        if (imeVisible) return true;
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null || !service.isEnabled()) return false;
+        try {
+            android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
+                    service.getWindowsOnAllDisplays();
+            if (all == null) return false;
+            for (int i = 0; i < all.size(); i++) {
+                java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
+                if (windows == null) continue;
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    if (window.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     private void tap(float fx, float fy) {
