@@ -527,13 +527,18 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight)};
     }
 
-    /** 副屏桌面：经 shell am start --display 开到副屏。 */
+    /** 副屏桌面：经 shell am start --display 开到副屏，失败原因直接 Toast 回显。 */
     private void openVdHome() {
         int id = attachedDisplayId;
         if (id <= 0) return;
-        new Thread(() -> ShizukuVirtualDisplayManager.run(
-                "am start --display " + id + " -n " + getPackageName()
-                        + "/.ui.display.VirtualHomeActivity --ei displayId " + id), "vd-home").start();
+        new Thread(() -> {
+            String output = ShizukuVirtualDisplayManager.run(
+                    "am start --display " + id + " -n " + getPackageName()
+                            + "/.ui.display.VirtualHomeActivity --ei displayId " + id);
+            String finalOutput = output == null ? "无输出（命令未执行）" : output.replace("\n", " ").trim();
+            if (finalOutput.length() > 120) finalOutput = finalOutput.substring(0, 120) + "…";
+            mainHandler.post(() -> Toast.makeText(this, finalOutput, Toast.LENGTH_LONG).show());
+        }, "vd-home").start();
     }
 
     /** 向副屏注入按键（返回/主页/多任务等），复用触摸注入线程。 */
