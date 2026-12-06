@@ -45,6 +45,8 @@ public class MirrorDisplaySession {
     private int displayId = -1;
     private volatile boolean running = false;
     private long lastFrameTs = 0L;
+    /** 上次快照拷贝时间：缓存拷贝与预览帧率解耦，恒 ≤10fps。 */
+    private long lastCacheTs = 0L;
     private int frameCount = 0;
     private volatile FrameListener listener;
 
@@ -211,16 +213,21 @@ public class MirrorDisplaySession {
                         return;
                     }
                     long now = System.currentTimeMillis();
-                    // 后台缓存（无监听者）时限 10fps，足够图像匹配使用
+                    // 预览限速：有监听者用 maxFps；无监听者恒 10fps（缓存足够用）
                     int minInterval = 1000 / Math.max(1, current != null ? maxFps : 10);
                     if (now - lastFrameTs < minInterval) return;
+                    // 快照拷贝与预览帧率解耦：全屏 ARGB 软件拷贝约 12MB，
+                    // 跟着预览 90fps 跑会吃掉 ~1GB/s 内存带宽并造成 GC 抖动；
+                    // 图像识别 10fps 足够，拷贝恒 ≤10fps
+                    boolean needCache = target && now - lastCacheTs >= 100L;
                     Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
                     if (bitmap == null) return;
                     frameCount++;
                     lastFrameTs = now;
                     // 目标屏时存一份独立软件拷贝（UI 路径会 recycle 原始帧位图，
                     // 缓存必须与 UI 实例隔离）；无人观看且非目标屏时维持原有的省拷贝行为
-                    if (target) {
+                    if (needCache) {
+                        lastCacheTs = now;
                         Bitmap snapshot = copySnapshot(bitmap);
                         if (snapshot != null) lastFrameCache = snapshot;
                     }

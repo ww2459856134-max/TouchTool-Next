@@ -58,6 +58,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean watchStopped = false;
     // 监视循环的实时诊断状态，拼在预览页状态栏末尾，方便定位"该修没修"卡在哪一环
     private volatile String imeDiag = "";
+    /** imeDiag 变化标志：状态栏文本只在变化或每秒结算时刷新，避免每帧 setText。 */
+    private volatile boolean imeDiagChanged = false;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -200,14 +202,21 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         frames++;
         long now = System.currentTimeMillis();
         if (fpsWindowStart == 0L) fpsWindowStart = now;
+        // 状态栏文本只在每秒结算时更新一次——每帧 setText 是无意义的重绘开销
         if (now - fpsWindowStart >= 1000L) {
             fps = (int) (frames * 1000L / (now - fpsWindowStart));
             frames = 0;
             fpsWindowStart = now;
+            statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
+                    + "　" + fps + " fps　帧 " + session.getFrameCount()
+                    + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
+        } else if (imeDiagChanged) {
+            // IME 诊断状态变化时也及时刷新（最多每秒一次，受帧回调驱动）
+            imeDiagChanged = false;
+            statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
+                    + "　" + fps + " fps　帧 " + session.getFrameCount()
+                    + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
         }
-        statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
-                + "　" + fps + " fps　帧 " + session.getFrameCount()
-                + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
     }
 
     /** ImageView 里图片实际占据的矩形（fitCenter）。 */
@@ -259,11 +268,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     }
 
     /**
-     * 输入法监视循环：预览页存活期间每秒检查一次——
-     * 副屏有聚焦的可编辑输入框、但键盘没弹（IME 状态卡死）就自动修复。
-     * 不依赖点击时序：滑动聊天页让输入框失焦再回点、收起键盘后再点等场景都能覆盖。
-     * 重放点击直接用聚焦输入框节点的屏幕坐标（上次点击位置在滑动场景会落到聊天页中部，误触消息）。
-     * 连续失败 3 次暂停（避免反复 force-stop 输入法形成风暴），焦点离开输入框后重置。
+     * 输入法监视循环：预览页存活期间每 2 秒检查一次，只更新状态栏诊断显示。
+     * 自动修复已移除（会在用户不需要键盘时把键盘拉起），键盘修复只走手动「弹键盘」。
+     * 窗口列表是 1 次 IPC；节点树遍历（每节点 1 次 IPC）只在 12 秒内点过副屏时执行。
      */
     private void startImeWatch() {
         if (imeWatchRunning) return;
@@ -271,7 +278,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         new Thread(() -> {
             while (!watchStopped && !isFinishing()) {
                 try {
-                    Thread.sleep(1000L);
+                    Thread.sleep(2000L);
                 } catch (InterruptedException e) {
                     break;
                 }
@@ -279,6 +286,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (displayId <= 0) continue;
                 StringBuilder diag = new StringBuilder();
                 if (isImeVisible()) {
+                    imeDiagChanged = true;
                     imeDiag = "IME弹";
                     continue;
                 }
@@ -293,12 +301,17 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                                         : "无障碍服务已自动恢复",
                                 Toast.LENGTH_LONG).show());
                     }
+                    imeDiagChanged = true;
                     imeDiag = "IME收·无障碍未连";
                     continue;
                 }
-                findFocusedEditableNode(displayId, diag);
+                // 惰性遍历：窗口列表是 1 次 IPC，节点树遍历是每节点 1 次 IPC（微信几百节点）。
+                // 没有近期触摸时全树遍历的结果一定不会被使用（兜底修复要求 12 秒内点过副屏），
+                // 跳过遍历只做窗口诊断，把每秒几百次 IPC 省下来
+                boolean recentTouch = System.currentTimeMillis() - lastTouchMs <= 12000L;
+                findFocusedEditableNode(displayId, diag, recentTouch);
                 // 副屏窗口数 0：服务开启后才建的虚拟屏进不了窗口缓存（ROM 已知行为），
-                // 连续 3 秒仍如此就自动重启无障碍服务重建缓存
+                // 连续 3 轮仍如此就自动重启无障碍服务重建缓存
                 if (diag.indexOf("窗0") >= 0) {
                     windowlessStreak++;
                     if (windowlessStreak >= 3 && System.currentTimeMillis() - lastA11yRestartMs > 30000L) {
@@ -323,6 +336,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 // 只显示状态，不再自动修复——自动重启输入法+重放点击会在用户不需要键盘时
                 // 把键盘拉起来（点副屏任意位置 12 秒内都可能误触发）。键盘修复只走手动「弹键盘」按钮
+                imeDiagChanged = true;
                 imeDiag = "IME收·" + diag;
             }
         }, "vd-ime-watch").start();
@@ -335,8 +349,11 @@ public class VirtualMirrorActivity extends AppCompatActivity {
      * 3) 全都不行时，取副屏任意窗口里**屏幕位置最低的可见可编辑节点**——
      *    聊天输入框都在底部，完全不依赖焦点标志（微信等自绘输入框的 focus 标志不刷新）。
      * diag 形如 "窗2焦1编3"，窗数/持焦窗数/可编辑节点数。
+     * deepSearch=false 时跳过节点树遍历（每节点 1 次 binder IPC，微信几百节点开销大），
+     * 只做窗口诊断——没有近期触摸时遍历结果不会被用到（兜底修复要求 12 秒内点过副屏）。
      */
-    private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(int displayId, StringBuilder diag) {
+    private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(
+            int displayId, StringBuilder diag, boolean deepSearch) {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) {
             diag.append("无障碍未开");
@@ -352,6 +369,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.get(displayId);
             if (windows == null || windows.isEmpty()) {
                 diag.append("屏").append(displayId).append("窗0·共").append(all.size()).append("屏");
+                return null;
+            }
+            if (!deepSearch) {
+                int focusedWindows = 0;
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    if (window.isFocused()) focusedWindows++;
+                }
+                diag.append("窗").append(windows.size()).append("焦").append(focusedWindows);
                 return null;
             }
             int focusedWindows = 0;
@@ -446,7 +471,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             int x = lastTapX;
             int y = lastTapY;
             if (x < 0 || y < 0) {
-                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, new StringBuilder());
+                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, new StringBuilder(), true);
                 if (focused != null) {
                     android.graphics.Rect bounds = new android.graphics.Rect();
                     focused.getBoundsInScreen(bounds);
@@ -522,7 +547,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         if (service == null || !service.isEnabled()) return false;
         try {
             android.view.accessibility.AccessibilityNodeInfo node =
-                    findFocusedEditableNode(displayId, new StringBuilder());
+                    findFocusedEditableNode(displayId, new StringBuilder(), true);
             if (node == null) return false;
             boolean ok;
             try {
@@ -661,7 +686,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return "无障碍服务未连上";
         StringBuilder diag = new StringBuilder();
-        android.view.accessibility.AccessibilityNodeInfo node = findFocusedEditableNode(displayId, diag);
+        android.view.accessibility.AccessibilityNodeInfo node = findFocusedEditableNode(displayId, diag, true);
         if (node == null) return "没找到副屏输入框（" + diag + "）";
         try {
             CharSequence existing = node.getText();
