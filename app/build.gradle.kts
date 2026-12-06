@@ -107,3 +107,10 @@ dependencies {
 
     implementation(libs.litert)
 }
+// InputEvent.setDisplayId 反射是副屏触摸注入的核心手段，
+// MIUI 真机运行时未受限（lint 按 targetSdk 36 的通用列表误报 BlockedPrivateApi）
+android {
+    lint {
+        disable += "BlockedPrivateApi"
+    }
+}

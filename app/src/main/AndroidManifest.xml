@@ -103,6 +103,7 @@
             android:name=".ui.display.VirtualHomeActivity"
             android:excludeFromRecents="true"
             android:exported="true"
+            android:taskAffinity="top.bogey.touch_tool.vdhome"
             android:label="副屏桌面" />
 
 

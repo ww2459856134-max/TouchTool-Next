@@ -10,6 +10,7 @@ import android.widget.BaseAdapter;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -40,6 +41,8 @@ public class VirtualHomeActivity extends AppCompatActivity {
             displayId = getIntent() == null ? -1 : getIntent().getIntExtra("displayId", -1);
         }
         if (displayId <= 0) {
+            // 不再静默退出：落错屏（多半被并进主屏任务）时给出可见提示，方便定位
+            Toast.makeText(this, "副屏桌面被系统放到了屏幕 #" + displayId + "，已退出", Toast.LENGTH_LONG).show();
             finish();
             return;
         }

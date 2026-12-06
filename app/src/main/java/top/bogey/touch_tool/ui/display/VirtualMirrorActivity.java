@@ -532,11 +532,15 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         int id = attachedDisplayId;
         if (id <= 0) return;
         new Thread(() -> {
+            // -f 0x18000000 = NEW_TASK|MULTIPLE_TASK：本应用在主屏已有任务栈，
+            // 不加会被 MIUI 并进主屏任务，Activity 落错屏后被 displayId 保护秒退，表现为“没反应”
             String output = ShizukuVirtualDisplayManager.run(
-                    "am start --display " + id + " -n " + getPackageName()
+                    "am start --display " + id + " -f 0x18000000 -n " + getPackageName()
                             + "/.ui.display.VirtualHomeActivity --ei displayId " + id);
             String trimmed = output == null ? "无输出（命令未执行）" : output.replace("\n", " ").trim();
-            String finalOutput = trimmed.length() > 120 ? trimmed.substring(0, 120) + "…" : trimmed;
+            // 错误信息（SecurityException/Warning 等）在输出后半段，截尾部显示
+            String finalOutput = trimmed.length() > 160
+                    ? "…" + trimmed.substring(trimmed.length() - 160) : trimmed;
             mainHandler.post(() -> Toast.makeText(this, finalOutput, Toast.LENGTH_LONG).show());
         }, "vd-home").start();
     }
