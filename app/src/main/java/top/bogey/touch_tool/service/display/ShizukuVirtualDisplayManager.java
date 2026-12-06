@@ -451,6 +451,17 @@ public class ShizukuVirtualDisplayManager {
             } else {
                 merged = cur.trim() + ":" + comp;
             }
+            // 服务已注册但没连上时，写回同值不会触发系统重连（值没变）：
+            // 必须先置空再写回，制造一次变化强制 rebind
+            boolean registered = merged.contains("SelectToSpeakService") && cur != null
+                    && cur.contains("SelectToSpeakService");
+            if (registered) {
+                run("settings put secure enabled_accessibility_services ''");
+                try {
+                    Thread.sleep(500L);
+                } catch (InterruptedException ignored) {
+                }
+            }
             run("settings put secure enabled_accessibility_services '" + merged + "'");
             try {
                 Thread.sleep(400L);

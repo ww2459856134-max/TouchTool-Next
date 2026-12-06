@@ -573,24 +573,30 @@ public class VirtualMirrorActivity extends AppCompatActivity {
      * 之前只有 insets 一个信号，收不到回调就误判"没弹"，把已弹出的键盘杀掉。
      */
     private boolean isImeVisible() {
-        if (imeVisible) return true;
-        if (ShizukuVirtualDisplayManager.isImeShown()) return true;
         MainAccessibilityService service = MainApplication.getInstance().getService();
-        if (service == null || !service.isEnabled()) return false;
-        try {
-            android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
-                    service.getWindowsOnAllDisplays();
-            if (all == null) return false;
-            for (int i = 0; i < all.size(); i++) {
-                java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
-                if (windows == null) continue;
-                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
-                    if (window.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+        if (service != null && service.isEnabled()) {
+            // a11y 连着时以窗口列表为准：IME 窗口（TYPE_INPUT_METHOD）存在才算弹出。
+            // 不能再看 dumpsys——ROM 上 mInputShown 在键盘实际隐藏后仍保持 true，
+            // 会让监视循环一直以为键盘在弹着、永远不触发修复（录屏实证）
+            try {
+                android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
+                        service.getWindowsOnAllDisplays();
+                if (all != null) {
+                    for (int i = 0; i < all.size(); i++) {
+                        java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
+                        if (windows == null) continue;
+                        for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                            if (window.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return true;
+                        }
+                    }
                 }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
+            return false;
         }
-        return false;
+        // a11y 不可用时才退回 dumpsys / insets
+        if (ShizukuVirtualDisplayManager.isImeShown()) return true;
+        return imeVisible;
     }
 
     private void tap(float fx, float fy) {
