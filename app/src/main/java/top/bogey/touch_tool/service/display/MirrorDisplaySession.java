@@ -207,9 +207,18 @@ public class MirrorDisplaySession {
             }
             callbackThread = new HandlerThread("vd-frames");
             callbackThread.start();
-            // 收帧是显示链路的一环：主屏 UI 繁忙时默认优先级会被排后，acquire 变晚拖慢合成
-            android.os.Process.setThreadPriority(callbackThread.getThreadId(),
-                    android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
+            // #4：收帧线程提优先级，防主屏 UI 繁忙时被排后。
+            // 应用进程不允许把线程提到 -8（内核 RLIMIT_NICE 限制），逐级降级尝试，全部失败也不影响建屏
+            int[] priorities = {android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY,
+                    android.os.Process.THREAD_PRIORITY_DISPLAY,
+                    android.os.Process.THREAD_PRIORITY_DEFAULT};
+            for (int priority : priorities) {
+                try {
+                    android.os.Process.setThreadPriority(callbackThread.getThreadId(), priority);
+                    break;
+                } catch (Throwable ignored) {
+                }
+            }
             Handler handler = new Handler(callbackThread.getLooper());
 
             int flags = baseFlags();
