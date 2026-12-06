@@ -85,6 +85,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         public void run() {
             if (isFinishing() || watchStopped) return;
             updateStatusText();
+            checkDirectRenderHealth();
             mainHandler.postDelayed(this, 1000L);
         }
     };
@@ -282,6 +283,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         lastBitmap = bitmap;
         frameView.setFrame(bitmap);
         placeholder.setVisibility(android.view.View.GONE);
+        placeholder.setText("等待画面…");
 
         frames++;
         long now = System.currentTimeMillis();
@@ -407,11 +409,16 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }
         frameView.setVisibility(View.VISIBLE);
         imageView.setVisibility(View.INVISIBLE);
+        // 帧缓存还是切换前的旧画面：先提示等待，帧恢复后自动隐藏
+        placeholder.setVisibility(View.VISIBLE);
+        placeholder.setText("正在恢复帧输出…");
     }
 
     /** 直渲帧到达：只做 fps 统计与占位隐藏，绘制由 TextureView 自主完成。 */
     private void onDirectFrame() {
         placeholder.setVisibility(android.view.View.GONE);
+        // 部分 ROM 帧回调后 TextureView 不自动重绘（白屏），主动触发一次
+        imageView.invalidate();
         frames++;
         long now = System.currentTimeMillis();
         if (fpsWindowStart == 0L) fpsWindowStart = now;
@@ -419,6 +426,52 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             fps = (int) (frames * 1000L / (now - fpsWindowStart));
             frames = 0;
             fpsWindowStart = now;
+        }
+    }
+
+    // ===== 直渲显示自检：部分 ROM 切换 Surface 后画面渲染不出来（持续纯白/纯黑），自动回退 =====
+    private int blankStreak = 0;
+    private int directCheckCount = 0;
+
+    /** 抽样 TextureView 实际渲染内容：持续单色白/黑超过 12 秒判定直渲渲染失败，回退帧模式。 */
+    private void checkDirectRenderHealth() {
+        if (!directRender || imageView == null || !imageView.isAvailable() || isFinishing()) return;
+        directCheckCount++;
+        if (directCheckCount % 2 != 0) return; // statusTick 每秒跑，这里每 2 秒抽一次
+        Bitmap sample = null;
+        try {
+            sample = imageView.getBitmap(32, 56);
+        } catch (Throwable ignored) {
+        }
+        if (sample == null) return;
+        try {
+            // 统计亮暗极值：全图接近纯白或纯黑即视为"无有效画面"
+            int min = 255, max = 0;
+            long sum = 0;
+            int n = sample.getWidth() * sample.getHeight();
+            for (int y = 0; y < sample.getHeight(); y++) {
+                for (int x = 0; x < sample.getWidth(); x++) {
+                    int c = sample.getPixel(x, y);
+                    int lum = (android.graphics.Color.red(c) * 299
+                            + android.graphics.Color.green(c) * 587
+                            + android.graphics.Color.blue(c) * 114) / 1000;
+                    if (lum < min) min = lum;
+                    if (lum > max) max = lum;
+                    sum += lum;
+                }
+            }
+            int avg = (int) (sum / Math.max(1, n));
+            boolean blank = (min > 240 && max > 240) || (max < 12 && min < 12) || (max - min < 6 && (avg > 245 || avg < 10));
+            if (blank) blankStreak++;
+            else blankStreak = 0;
+            if (blankStreak >= 6) {
+                blankStreak = 0;
+                switchBackToReader();
+                mainHandler.post(() -> Toast.makeText(this,
+                        "直渲画面异常（渲染不出内容），已自动回退帧模式", Toast.LENGTH_LONG).show());
+            }
+        } finally {
+            sample.recycle();
         }
     }
 
