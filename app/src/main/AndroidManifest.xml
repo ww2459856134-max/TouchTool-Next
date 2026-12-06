@@ -104,7 +104,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="副屏打字板"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:theme="@style/Theme.TouchTool.VDTranslucent"
             android:windowSoftInputMode="stateVisible" />
 
         <activity

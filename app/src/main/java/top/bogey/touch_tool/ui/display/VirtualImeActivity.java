@@ -38,9 +38,14 @@ public class VirtualImeActivity extends AppCompatActivity {
         }
 
         EditText input = findViewById(R.id.editVirtualIme);
+        android.widget.TextView state = findViewById(R.id.txtImeState);
+        state.setText("屏 #" + displayId + (displayId == 0 ? "（被开到主屏了）" : ""));
         input.requestFocus();
         // 启动即弹键盘：焦点窗口在副屏，IME 会路由到该屏（Android 13+ per-display IME）
         getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+        // 部分 ROM 不响应 stateVisible：800ms 后检查，没弹就显式 showSoftInput，
+        // 还没弹再 toggleSoftInput 强制翻转，三连兜底
+        input.postDelayed(() -> forceShowIme(input), 800L);
 
         findViewById(R.id.btnInsert).setOnClickListener(v -> {
             String text = input.getText().toString();
@@ -56,5 +61,28 @@ public class VirtualImeActivity extends AppCompatActivity {
         });
 
         findViewById(R.id.btnImeDone).setOnClickListener(v -> finish());
+    }
+
+    private void forceShowIme(EditText input) {
+        try {
+            android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm == null) return;
+            boolean visible = getWindow().getDecorView().getRootWindowInsets()
+                    .isVisible(android.view.WindowInsets.Type.ime());
+            if (!visible) {
+                imm.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                input.postDelayed(() -> {
+                    boolean now = getWindow().getDecorView().getRootWindowInsets()
+                            .isVisible(android.view.WindowInsets.Type.ime());
+                    if (!now && imm.isActive(input)) {
+                        imm.toggleSoftInput(android.view.inputmethod.InputMethodManager.SHOW_FORCED, 0);
+                        android.widget.TextView state = findViewById(R.id.txtImeState);
+                        state.setText(state.getText() + "·已强制唤起");
+                    }
+                }, 500L);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 }
