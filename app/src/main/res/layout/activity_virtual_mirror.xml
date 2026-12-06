@@ -66,55 +66,63 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="12dp"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="4dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnTapCenter"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="点一下" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnInput"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="输入文字" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnIme"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="弹键盘" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnClose"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="关闭副屏" />
 
         </LinearLayout>
@@ -123,43 +131,50 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="12dp"
-            android:layout_marginBottom="12dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="6dp"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnBack"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="返回" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnHome"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="主页" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnRecents"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="32dp"
                 android:layout_weight="1"
+                android:minHeight="0dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:textSize="12sp"
+                android:textSize="11sp"
+                android:letterSpacing="0"
                 android:text="多任务" />
 
         </LinearLayout>
