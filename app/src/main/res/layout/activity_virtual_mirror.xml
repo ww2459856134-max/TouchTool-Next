@@ -78,6 +78,18 @@
                 android:text="点一下" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnInput"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:textSize="12sp"
+                android:text="输入文字" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnClose"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"

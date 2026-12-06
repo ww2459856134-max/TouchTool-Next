@@ -54,6 +54,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         placeholder = findViewById(R.id.txtPlaceholder);
 
         findViewById(R.id.btnTapCenter).setOnClickListener(v -> tap(0.5f, 0.5f));
+        // 绕过输入法的文字输入：副屏 IME 弹起受系统单输入法路由限制，时灵时不灵，
+        // 改走剪贴板 + 粘贴键注入，稳定且支持中文
+        findViewById(R.id.btnInput).setOnClickListener(v -> showTextInputDialog());
         findViewById(R.id.btnClose).setOnClickListener(v -> {
             if (attachedDisplayId > 0) {
                 new Thread(() -> ShizukuVirtualDisplayManager.closeDisplay(attachedDisplayId), "vd-stop").start();
@@ -236,6 +239,52 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             ShizukuVirtualDisplayManager.tap(displayId, x, y);
             return null;
         });
+    }
+
+    /** 输入文字对话框：粘贴 / 粘贴并发送。粘贴目标为副屏当前获得焦点的输入框。 */
+    private void showTextInputDialog() {
+        int displayId = attachedDisplayId;
+        if (displayId <= 0) {
+            Toast.makeText(this, "副屏还没就绪", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.widget.EditText editText = new android.widget.EditText(this);
+        editText.setMinLines(2);
+        editText.setMaxLines(6);
+        editText.setHint("输入要送到副屏的文字（中文可用）");
+        editText.setTextSize(16f);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins((int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 20), (int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 4),
+                (int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 20), 0);
+        box.addView(editText, lp);
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("输入文字到副屏 #" + displayId)
+                .setMessage("先点一下副屏的输入框让它获得焦点，再粘贴。")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("粘贴", (dialog, which) ->
+                        sendPaste(displayId, editText.getText().toString(), false))
+                .setNeutralButton("粘贴并发送", (dialog, which) ->
+                        sendPaste(displayId, editText.getText().toString(), true))
+                .show();
+    }
+
+    private void sendPaste(int displayId, String text, boolean sendAfter) {
+        if (text == null || text.isEmpty()) {
+            Toast.makeText(this, "没有输入文字", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, sendAfter ? "正在粘贴并发送…" : "正在粘贴…", Toast.LENGTH_SHORT).show();
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            if (error != null) {
+                Toast.makeText(this, "输入失败：" + error, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, sendAfter ? "已粘贴并发送" : "已粘贴", Toast.LENGTH_SHORT).show();
+            }
+        }, () -> ShizukuVirtualDisplayManager.pasteText(displayId, text, sendAfter));
     }
 
     @Override

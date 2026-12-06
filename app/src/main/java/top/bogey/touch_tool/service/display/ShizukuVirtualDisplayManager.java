@@ -399,6 +399,47 @@ public class ShizukuVirtualDisplayManager {
         run("input -d " + displayId + " swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + duration);
     }
 
+    /** 键盘按键值：粘贴 279，回车 66 */
+    private static final int KEYCODE_PASTE = 279;
+    private static final int KEYCODE_ENTER = 66;
+
+    /**
+     * 绕过输入法向副屏输入文字（虚拟屏的输入法弹起受系统单 IME 路由限制，时灵时不灵）：
+     * 先把文字放进系统剪贴板，再对副屏注入"粘贴"按键，由副屏输入框自己完成粘贴；
+     * sendAfter 为 true 时粘贴完再注入一次回车，用于聊天场景直接发送。
+     * 使用前提：先用点击注入让副屏的目标输入框获得焦点。
+     */
+    public static String pasteText(int displayId, String text, boolean sendAfter) {
+        if (displayId <= 0) return "副屏未就绪";
+        if (text == null || text.isEmpty()) return "没有可输入的文字";
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                    MainApplication.getInstance().getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) return "剪贴板不可用";
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("virtual-display", text));
+            Thread.sleep(150L); // 留时间让剪贴板在系统侧落库
+        } catch (Throwable throwable) {
+            return "写入剪贴板失败：" + throwable.getMessage();
+        }
+        ISuperUser superUser = SuperUser.getInstance();
+        if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku
+                && shizuku.injectKey(displayId, KEYCODE_PASTE)) {
+            log("paste ok display=" + displayId + " len=" + text.length());
+            if (sendAfter) {
+                try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+                shizuku.injectKey(displayId, KEYCODE_ENTER);
+            }
+            return null;
+        }
+        // 注入失败回退 input 命令
+        run("input -d " + displayId + " keyevent " + KEYCODE_PASTE);
+        if (sendAfter) {
+            try { Thread.sleep(150L); } catch (InterruptedException ignored) {}
+            run("input -d " + displayId + " keyevent " + KEYCODE_ENTER);
+        }
+        return null;
+    }
+
     /** 是否优先走 InputManager 注入；一旦失败就固定走 shell，避免每条事件都试错。 */
     private static volatile boolean preferInputManager = true;
 
