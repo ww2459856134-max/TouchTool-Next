@@ -48,6 +48,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean imeVisible = false;
     private long lastAutoRescueMs = 0L;
     private long lastA11yHintMs = 0L;
+    // 最近一次副屏触摸时间：输入框兜底检测的触发门槛（主动收键盘不算副屏触摸）
+    private volatile long lastTouchMs = 0L;
     private int rescueFails = 0;
     private volatile boolean imeWatchRunning = false;
     private volatile boolean watchStopped = false;
@@ -249,6 +251,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         // 记录最后一次点按位置："弹键盘"兜底重放用
         lastTapX = p[0];
         lastTapY = p[1];
+        lastTouchMs = System.currentTimeMillis();
         touchExecutor.execute(() -> ShizukuVirtualDisplayManager.touchUp(id, p[0], p[1]));
     }
 
@@ -271,6 +274,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 int displayId = attachedDisplayId;
                 if (displayId <= 0) continue;
+                StringBuilder diag = new StringBuilder();
                 if (isImeVisible()) {
                     rescueFails = 0;
                     imeDiag = "IME弹";
@@ -286,11 +290,21 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                     }
                     continue;
                 }
-                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId);
+                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, diag);
                 if (focused == null) {
                     // 焦点不在输入框上：不是键盘卡死场景，重置失败计数
                     rescueFails = 0;
-                    imeDiag = "IME收·无焦点输入框";
+                    imeDiag = "IME收·" + diag;
+                    continue;
+                }
+                // 第三级兜底（不依赖焦点标志）太宽：用户主动收起键盘聊天时输入框也一直可见，
+                // 会把键盘不停自动拉起。兜底级只在最近点过副屏时触发（点输入框=副屏触摸，收键盘=按主屏返回键）
+                boolean touchGated = diag.indexOf("兜底") >= 0
+                        && System.currentTimeMillis() - lastTouchMs > 12000L;
+                if (touchGated) {
+                    rescueFails = 0;
+                    imeDiag = "IME收·" + diag + "·未点击不介入";
+                    focused.recycle();
                     continue;
                 }
                 if (rescueFails >= 3) {
@@ -315,41 +329,81 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     }
 
     /**
-     * 副屏上聚焦且可编辑的节点。两级匹配：
+     * 副屏上聚焦且可编辑的输入框节点。三级匹配，diag 输出每级看到的数据便于定位：
      * 1) 树里 isFocused && isEditable 的节点（精确）；
-     * 2) 找不到时，若副屏有持焦窗口（window.isFocused），取该窗口里第一个 isEditable 节点
-     *    ——微信等自绘输入框的节点级 focus 标志可能不刷新，但窗口焦点是准的。
+     * 2) 副屏有持焦窗口（window.isFocused）时，取该窗口里第一个 isEditable 节点；
+     * 3) 全都不行时，取副屏任意窗口里**屏幕位置最低的可见可编辑节点**——
+     *    聊天输入框都在底部，完全不依赖焦点标志（微信等自绘输入框的 focus 标志不刷新）。
+     * diag 形如 "窗2焦1编3"，窗数/持焦窗数/可编辑节点数。
      */
-    private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(int displayId) {
+    private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(int displayId, StringBuilder diag) {
         MainAccessibilityService service = MainApplication.getInstance().getService();
-        if (service == null || !service.isEnabled()) return null;
+        if (service == null || !service.isEnabled()) {
+            diag.append("无障碍未开");
+            return null;
+        }
         try {
             android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
                     service.getWindowsOnAllDisplays();
-            if (all == null) return null;
-            for (int i = 0; i < all.size(); i++) {
-                if (all.keyAt(i) != displayId) continue;
-                java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
-                if (windows == null) continue;
-                // 第一遍：精确匹配聚焦的可编辑节点
-                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
-                    android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
-                    if (root == null) continue;
-                    android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(root, 0);
-                    if (found != null) return found;
-                }
-                // 第二遍：持焦窗口里的第一个可编辑节点
-                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
-                    if (!window.isFocused()) continue;
-                    android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
-                    if (root == null) continue;
+            if (all == null || all.size() == 0) {
+                diag.append("无窗口数据");
+                return null;
+            }
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.get(displayId);
+            if (windows == null || windows.isEmpty()) {
+                diag.append("屏").append(displayId).append("窗0·共").append(all.size()).append("屏");
+                return null;
+            }
+            int focusedWindows = 0;
+            int editableCount = 0;
+            android.view.accessibility.AccessibilityNodeInfo lowestEditable = null;
+            int lowestBottom = -1;
+            android.graphics.Rect tmp = new android.graphics.Rect();
+            for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                if (window.isFocused()) focusedWindows++;
+                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(root, 0);
+                if (found != null) return found;
+                if (window.isFocused()) {
                     android.view.accessibility.AccessibilityNodeInfo editable = findFirstEditable(root, 0);
                     if (editable != null) return editable;
                 }
+                // 第三级候选：记录所有可见可编辑节点，最后取最靠下的
+                java.util.List<android.view.accessibility.AccessibilityNodeInfo> editables = new java.util.ArrayList<>();
+                collectEditables(root, 0, editables);
+                for (android.view.accessibility.AccessibilityNodeInfo node : editables) {
+                    editableCount++;
+                    node.getBoundsInScreen(tmp);
+                    if (tmp.isEmpty() || tmp.bottom <= 0) continue;
+                    if (tmp.bottom > lowestBottom) {
+                        lowestBottom = tmp.bottom;
+                        lowestEditable = node;
+                    }
+                }
             }
+            diag.append("窗").append(windows.size()).append("焦").append(focusedWindows)
+                    .append("编").append(editableCount);
+            if (lowestEditable != null) diag.append("·兜底");
+            return lowestEditable;
+        } catch (Throwable t) {
+            diag.append("err:").append(t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** 深度优先收集所有可编辑节点（用于第三级兜底与诊断计数）。 */
+    private static void collectEditables(android.view.accessibility.AccessibilityNodeInfo node, int depth,
+                                         java.util.List<android.view.accessibility.AccessibilityNodeInfo> out) {
+        if (node == null || depth > 40) return;
+        try {
+            if (node.isEditable()) out.add(node);
         } catch (Throwable ignored) {
         }
-        return null;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            collectEditables(child, depth + 1, out);
+        }
     }
 
     /** 深度优先找第一个可编辑节点（不要求聚焦标志）。 */
@@ -392,7 +446,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             int x = lastTapX;
             int y = lastTapY;
             if (x < 0 || y < 0) {
-                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId);
+                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, new StringBuilder());
                 if (focused != null) {
                     android.graphics.Rect bounds = new android.graphics.Rect();
                     focused.getBoundsInScreen(bounds);
