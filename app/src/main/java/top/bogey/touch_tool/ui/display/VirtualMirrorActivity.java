@@ -58,8 +58,22 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean watchStopped = false;
     // 监视循环的实时诊断状态，拼在预览页状态栏末尾，方便定位"该修没修"卡在哪一环
     private volatile String imeDiag = "";
-    /** imeDiag 变化标志：状态栏文本只在变化或每秒结算时刷新，避免每帧 setText。 */
-    private volatile boolean imeDiagChanged = false;
+    /** 上次状态栏刷新时间：即时刷新节流用。 */
+    private long lastStatusRefresh = 0L;
+    private boolean statusTickRunning = false;
+
+    /**
+     * 状态栏秒级心跳：与帧回调解耦。副屏静止时系统不出新帧（showFrame 不被调用），
+     * 状态栏若靠帧回调驱动就会永远停在"等待画面…"——v40 优化 #5 引入的回归，v41 修复。
+     */
+    private final Runnable statusTick = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || watchStopped) return;
+            updateStatusText();
+            mainHandler.postDelayed(this, 1000L);
+        }
+    };
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -72,6 +86,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         imageView = findViewById(R.id.imgScreen);
         statusView = findViewById(R.id.txtStatus);
         placeholder = findViewById(R.id.txtPlaceholder);
+        // 状态栏秒级心跳与帧回调解耦：副屏静止无新帧时状态栏也要照常显示/更新
+        startStatusTick();
 
         findViewById(R.id.btnTapCenter).setOnClickListener(v -> tap(0.5f, 0.5f));
         // 输入法收起一次后再也弹不起（虚拟屏下 IME 状态卡死的系统老问题）：
@@ -160,6 +176,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 session.setFrameListener(frameListener);
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
                 startImeWatch();
+                updateStatusText();
                 // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
                 android.graphics.Bitmap cached = session.getLastFrame();
                 if (cached != null) {
@@ -202,21 +219,32 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         frames++;
         long now = System.currentTimeMillis();
         if (fpsWindowStart == 0L) fpsWindowStart = now;
-        // 状态栏文本只在每秒结算时更新一次——每帧 setText 是无意义的重绘开销
+        // 只做 fps 统计；状态栏文本由秒级心跳（statusTick）刷新，与帧回调解耦
         if (now - fpsWindowStart >= 1000L) {
             fps = (int) (frames * 1000L / (now - fpsWindowStart));
             frames = 0;
             fpsWindowStart = now;
-            statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
-                    + "　" + fps + " fps　帧 " + session.getFrameCount()
-                    + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
-        } else if (imeDiagChanged) {
-            // IME 诊断状态变化时也及时刷新（最多每秒一次，受帧回调驱动）
-            imeDiagChanged = false;
-            statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
-                    + "　" + fps + " fps　帧 " + session.getFrameCount()
-                    + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
         }
+    }
+
+    /** 状态栏文本统一在这里拼装（UI 线程）。 */
+    private void updateStatusText() {
+        lastStatusRefresh = System.currentTimeMillis();
+        statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
+                + "　" + fps + " fps　帧 " + (session != null ? session.getFrameCount() : 0)
+                + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
+    }
+
+    /** IME 诊断变化时立即刷新状态栏（300ms 节流，秒级心跳兜底）。 */
+    private void refreshStatusNow() {
+        if (System.currentTimeMillis() - lastStatusRefresh < 300L) return;
+        updateStatusText();
+    }
+
+    private void startStatusTick() {
+        if (statusTickRunning) return;
+        statusTickRunning = true;
+        mainHandler.post(statusTick);
     }
 
     /** ImageView 里图片实际占据的矩形（fitCenter）。 */
@@ -286,7 +314,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (displayId <= 0) continue;
                 StringBuilder diag = new StringBuilder();
                 if (isImeVisible()) {
-                    imeDiagChanged = true;
+                    mainHandler.post(this::refreshStatusNow);
                     imeDiag = "IME弹";
                     continue;
                 }
@@ -301,7 +329,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                                         : "无障碍服务已自动恢复",
                                 Toast.LENGTH_LONG).show());
                     }
-                    imeDiagChanged = true;
+                    mainHandler.post(this::refreshStatusNow);
                     imeDiag = "IME收·无障碍未连";
                     continue;
                 }
@@ -336,7 +364,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 // 只显示状态，不再自动修复——自动重启输入法+重放点击会在用户不需要键盘时
                 // 把键盘拉起来（点副屏任意位置 12 秒内都可能误触发）。键盘修复只走手动「弹键盘」按钮
-                imeDiagChanged = true;
+                mainHandler.post(this::refreshStatusNow);
                 imeDiag = "IME收·" + diag;
             }
         }, "vd-ime-watch").start();
@@ -747,6 +775,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         watchStopped = true;
+        statusTickRunning = false;
+        mainHandler.removeCallbacks(statusTick);
         if (session != null) session.setFrameListener(null);
         if (lastBitmap != null && !lastBitmap.isRecycled()) lastBitmap.recycle();
         lastBitmap = null;
