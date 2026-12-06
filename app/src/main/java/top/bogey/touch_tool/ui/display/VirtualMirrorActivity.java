@@ -50,6 +50,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private long lastA11yHintMs = 0L;
     // 最近一次副屏触摸时间：输入框兜底检测的触发门槛（主动收键盘不算副屏触摸）
     private volatile long lastTouchMs = 0L;
+    // 副屏窗口连续不可见计数与上次无障碍重启时间：自动重启无障碍服务的门槛
+    private int windowlessStreak = 0;
+    private volatile long lastA11yRestartMs = 0L;
     private int rescueFails = 0;
     private volatile boolean imeWatchRunning = false;
     private volatile boolean watchStopped = false;
@@ -291,6 +294,30 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                     continue;
                 }
                 android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, diag);
+                // 副屏窗口数 0：服务开启后才建的虚拟屏进不了窗口缓存（ROM 已知行为），
+                // 连续 3 秒仍如此就自动重启无障碍服务重建缓存
+                if (diag.indexOf("窗0") >= 0) {
+                    windowlessStreak++;
+                    if (windowlessStreak >= 3 && System.currentTimeMillis() - lastA11yRestartMs > 30000L) {
+                        windowlessStreak = 0;
+                        lastA11yRestartMs = System.currentTimeMillis();
+                        mainHandler.post(() -> Toast.makeText(this, "无障碍看不到副屏窗口，正在重启无障碍服务…", Toast.LENGTH_SHORT).show());
+                        String err = ShizukuVirtualDisplayManager.restartAccessibilityService();
+                        if (err != null) {
+                            final String msg = err;
+                            mainHandler.post(() -> Toast.makeText(this,
+                                    "重启无障碍失败：" + msg + "；请到系统设置手动关闭再开启无障碍", Toast.LENGTH_LONG).show());
+                        }
+                        // 服务重启 + 窗口缓存重建需要几秒
+                        try {
+                            Thread.sleep(5000L);
+                        } catch (InterruptedException ignored) {
+                        }
+                        continue;
+                    }
+                } else {
+                    windowlessStreak = 0;
+                }
                 if (focused == null) {
                     // 焦点不在输入框上：不是键盘卡死场景，重置失败计数
                     rescueFails = 0;

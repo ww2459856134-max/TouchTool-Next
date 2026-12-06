@@ -420,6 +420,29 @@ public class ShizukuVirtualDisplayManager {
         }
     }
 
+    /**
+     * 重启无障碍服务：部分 ROM 上，无障碍服务的窗口缓存是服务连接时建立的，
+     * 服务开启之后才创建的虚拟屏窗口永远进不了缓存（getWindowsOnAllDisplays 不含副屏），
+     * 必须把服务关掉再开才会重建。借助 Shizuku 重写 enabled_accessibility_services 实现。
+     * 返回 null 表示成功，否则为错误描述。
+     */
+    public static String restartAccessibilityService() {
+        try {
+            String cur = run("settings get secure enabled_accessibility_services");
+            if (cur == null || cur.trim().isEmpty() || "null".equals(cur.trim())) return "无障碍服务未启用";
+            cur = cur.trim();
+            run("settings put secure enabled_accessibility_services \"\"");
+            try {
+                Thread.sleep(600L);
+            } catch (InterruptedException ignored) {
+            }
+            run("settings put secure enabled_accessibility_services " + cur);
+            return null;
+        } catch (Throwable t) {
+            return t.getMessage();
+        }
+    }
+
     /** 轮询等待某进程重启完成（pidof 有输出即视为就绪），超时返回 false。 */
     public static boolean waitForProcess(String pkg, long timeoutMs) {
         if (pkg == null || pkg.isEmpty()) return false;
