@@ -57,6 +57,8 @@ public class MirrorDisplaySession {
     /** 是否用 HardwareBuffer 零拷贝出帧（API 29+）。 */
     private boolean hardwareBuffers = false;
     private Surface surface;
+    /** ImageReader 的输出 Surface：直渲预览切换 Surface 后恢复用。 */
+    private Surface readerSurface;
     private int width;
     private int height;
     private int dpi;
@@ -91,6 +93,22 @@ public class MirrorDisplaySession {
 
     public int getFrameCount() {
         return frameCount;
+    }
+
+    /** ImageReader 输出 Surface（直渲预览退出时恢复输出用），未走 ImageReader 路径时为 null。 */
+    public Surface getReaderSurface() {
+        return readerSurface;
+    }
+
+    /**
+     * 热替换虚拟屏输出 Surface：预览页 SurfaceTexture 直渲时切过去，退出时换回。
+     * 返回空串表示成功。切换期间 ImageReader 不再出帧，listener 自动停摆；
+     * 换回后帧自动恢复，无需重设 listener。
+     */
+    public String switchSurface(Surface target) {
+        if (displayId <= 0) return "display 未创建";
+        if (!(SuperUser.getInstance() instanceof ShizukuSuperUser)) return "非 Shizuku 通道";
+        return ((ShizukuSuperUser) SuperUser.getInstance()).setVirtualDisplaySurface(displayId, target);
     }
 
     private Bitmap copySnapshot(Bitmap src) {
@@ -181,8 +199,17 @@ public class MirrorDisplaySession {
                 imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
             }
             Surface surface = imageReader.getSurface();
+            readerSurface = surface;
+            // #5：提示 SurfaceFlinger 按 120Hz 合成这块屏，避免被划进 60Hz 合成组
+            try {
+                surface.setFrameRate(120.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } catch (Throwable ignored) {
+            }
             callbackThread = new HandlerThread("vd-frames");
             callbackThread.start();
+            // 收帧是显示链路的一环：主屏 UI 繁忙时默认优先级会被排后，acquire 变晚拖慢合成
+            android.os.Process.setThreadPriority(callbackThread.getThreadId(),
+                    android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY);
             Handler handler = new Handler(callbackThread.getLooper());
 
             int flags = baseFlags();

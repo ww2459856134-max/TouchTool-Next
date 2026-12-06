@@ -2,10 +2,14 @@ package top.bogey.touch_tool.ui.display;
 
 import android.graphics.Bitmap;
 import android.graphics.RectF;
+import android.graphics.SurfaceTexture;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.TextureView;
+import android.view.View;
 import android.widget.ImageView;
 import android.widget.Toast;
 
@@ -35,7 +39,15 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private int attachedDisplayId = -1;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
-    private FrameView imageView;
+    private TextureView imageView;
+    /** 帧路径回退显示：直渲不可用的 ROM 上仍用 ImageReader + Bitmap 绘制 */
+    private FrameView frameView;
+    /** 直渲模式：虚拟屏输出直接切到预览 SurfaceTexture，零拷贝 120fps */
+    private volatile boolean directRender = false;
+    /** 直渲使用的 SurfaceTexture Surface：切回 ImageReader 时要重新切回来 */
+    private Surface previewSurface;
+    private final android.graphics.Matrix touchMatrix = new android.graphics.Matrix();
+    private final float[] touchPoint = new float[2];
     private MaterialTextView statusView;
     private MaterialTextView placeholder;
     private int frames = 0;
@@ -84,10 +96,17 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         toolBar.setNavigationOnClickListener(v -> finish());
 
         imageView = findViewById(R.id.imgScreen);
+        frameView = findViewById(R.id.imgFrame);
         statusView = findViewById(R.id.txtStatus);
         placeholder = findViewById(R.id.txtPlaceholder);
         // 状态栏秒级心跳与帧回调解耦：副屏静止无新帧时状态栏也要照常显示/更新
         startStatusTick();
+        // 直渲监听：SurfaceTexture 可用后把虚拟屏输出切到预览 Surface（120fps 零拷贝）
+        imageView.setSurfaceTextureListener(directRenderListener);
+        // 触摸挂到两个显示通道上，统一反算副屏坐标
+        android.view.View.OnTouchListener touchHandler = (v, event) -> handleTouch(v, event);
+        imageView.setOnTouchListener(touchHandler);
+        frameView.setOnTouchListener(touchHandler);
 
         findViewById(R.id.btnTapCenter).setOnClickListener(v -> tap(0.5f, 0.5f));
         // 输入法收起一次后再也弹不起（虚拟屏下 IME 状态卡死的系统老问题）：
@@ -108,30 +127,52 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             mainHandler.postDelayed(this::finish, 300L);
         });
 
-        imageView.setOnTouchListener((v, event) -> {
-            RectF rect = currentImageRect();
-            float fx = (event.getX() - rect.left) / rect.width();
-            float fy = (event.getY() - rect.top) / rect.height();
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> {
-                    touchDown(fx, fy);
-                    lastMoveTs = 0L;
-                }
-                case MotionEvent.ACTION_MOVE -> {
-                    long now = System.currentTimeMillis();
-                    if (now - lastMoveTs >= 24L) {
-                        lastMoveTs = now;
-                        touchMove(fx, fy);
-                    }
-                }
-                case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchUp(fx, fy);
-                default -> {
+        startSession();
+    }
+
+    /**
+     * 触摸反算：把预览视图坐标换算成副屏坐标。
+     * 直渲模式用 TextureView 的变换矩阵逆变换（fitCenter 后仍精确）；
+     * 帧回退模式用 FrameView 的图像显示矩形；两者都不可用时按线性拉伸兜底。
+     */
+    private boolean handleTouch(View source, MotionEvent event) {
+        float fx, fy;
+        if (directRender && source == imageView && imageView.getTransform(touchMatrix).invert(touchMatrix)) {
+            touchPoint[0] = event.getX();
+            touchPoint[1] = event.getY();
+            touchMatrix.mapPoints(touchPoint);
+            // 逆变换后的坐标就是副屏 buffer 坐标（buffer 尺寸 = displayWidth × displayHeight）
+            fx = touchPoint[0] / displayWidth;
+            fy = touchPoint[1] / displayHeight;
+        } else if (source == frameView) {
+            RectF rect = frameView.imageRect();
+            fx = (event.getX() - rect.left) / rect.width();
+            fy = (event.getY() - rect.top) / rect.height();
+        } else {
+            fx = event.getX() / Math.max(1, source.getWidth());
+            fy = event.getY() / Math.max(1, source.getHeight());
+        }
+        fx = Math.max(0f, Math.min(1f, fx));
+        fy = Math.max(0f, Math.min(1f, fy));
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                touchDown(fx, fy);
+                lastMoveTs = 0L;
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                long now = System.currentTimeMillis();
+                // #2：节流 24ms→8ms。24ms 只覆盖 41 次/秒，超过一半 vsync 没有移动事件，
+                // 滚动跟手慢半拍；注入走反射 injectInputEvent 单次 <2ms，8ms 扛得住
+                if (now - lastMoveTs >= 8L) {
+                    lastMoveTs = now;
+                    touchMove(fx, fy);
                 }
             }
-            return true;
-        });
-
-        startSession();
+            case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touchUp(fx, fy);
+            default -> {
+            }
+        }
+        return true;
     }
 
     private final Object pendingLock = new Object();
@@ -191,7 +232,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 updateStatusText();
                 // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
                 android.graphics.Bitmap cached = session.getLastFrame();
-                if (cached != null) {
+                if (cached != null && !directRender) {
                     showFrame(cached);
                 }
                 return;
@@ -225,7 +266,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             return;
         }
         lastBitmap = bitmap;
-        imageView.setFrame(bitmap);
+        frameView.setFrame(bitmap);
         placeholder.setVisibility(android.view.View.GONE);
 
         frames++;
@@ -243,7 +284,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private void updateStatusText() {
         lastStatusRefresh = System.currentTimeMillis();
         statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
-                + "　" + fps + " fps　帧 " + (session != null ? session.getFrameCount() : 0)
+                + "　" + (directRender ? "直渲 " : "") + fps + " fps"
                 + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
     }
 
@@ -259,18 +300,116 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         mainHandler.post(statusTick);
     }
 
-    /** ImageView 里图片实际占据的矩形（fitCenter）。 */
-    private RectF currentImageRect() {
-        RectF rect = new RectF(0, 0, imageView.getWidth(), imageView.getHeight());
-        if (lastBitmap == null || imageView.getWidth() == 0) return rect;
-        float scale = Math.min(imageView.getWidth() / (float) lastBitmap.getWidth(),
-                imageView.getHeight() / (float) lastBitmap.getHeight());
-        float w = lastBitmap.getWidth() * scale;
-        float h = lastBitmap.getHeight() * scale;
-        float left = (imageView.getWidth() - w) / 2f;
-        float top = (imageView.getHeight() - h) / 2f;
-        return new RectF(left, top, left + w, top + h);
+    /**
+     * 直渲监听：虚拟屏输出切到预览 SurfaceTexture，系统直接把副屏内容渲染进预览，
+     * 绕过 ImageReader/Bitmap/主线程重绘三步，帧率与延迟达到链路上限。
+     * 失败（ROM 不支持热替换）自动回退 ImageReader + Bitmap 帧路径。
+     */
+    private final TextureView.SurfaceTextureListener directRenderListener = new TextureView.SurfaceTextureListener() {
+        @Override
+        public void onSurfaceTextureAvailable(@androidx.annotation.NonNull SurfaceTexture st, int width, int height) {
+            applyFitTransform(width, height);
+            st.setDefaultBufferSize(displayWidth, displayHeight);
+            previewSurface = new Surface(st);
+            switchToPreview();
+        }
+
+        @Override
+        public void onSurfaceTextureSizeChanged(@androidx.annotation.NonNull SurfaceTexture st, int width, int height) {
+            applyFitTransform(width, height);
+            st.setDefaultBufferSize(displayWidth, displayHeight);
+        }
+
+        @Override
+        public boolean onSurfaceTextureDestroyed(@androidx.annotation.NonNull SurfaceTexture st) {
+            // 页面销毁/视图隐藏时把输出切回 ImageReader，保证帧缓存（任务截图）继续更新
+            switchBackToReader();
+            previewSurface = null;
+            return true;
+        }
+
+        @Override
+        public void onSurfaceTextureUpdated(@androidx.annotation.NonNull SurfaceTexture st) {
+            onDirectFrame();
+        }
+    };
+
+    /** TextureView 铺满容器，用变换矩阵实现 fitCenter，避免副屏比例不同时画面变形。 */
+    private void applyFitTransform(int viewWidth, int viewHeight) {
+        if (viewWidth <= 0 || viewHeight <= 0 || displayWidth <= 0) return;
+        float scale = Math.min(viewWidth / (float) displayWidth, viewHeight / (float) displayHeight);
+        float dw = displayWidth * scale;
+        float dh = displayHeight * scale;
+        android.graphics.Matrix matrix = new android.graphics.Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate((viewWidth - dw) / 2f, (viewHeight - dh) / 2f);
+        imageView.setTransform(matrix);
     }
+
+    private void switchToPreview() {
+        if (previewSurface == null || session == null || attachedDisplayId <= 0) return;
+        String err = session.switchSurface(previewSurface);
+        if (err == null || err.isEmpty()) {
+            if (!directRender) {
+                directRender = true;
+                frameView.setVisibility(View.INVISIBLE);
+                imageView.setVisibility(View.VISIBLE);
+                placeholder.setVisibility(View.GONE);
+                refreshStatusNow();
+            }
+        } else {
+            // ROM 不支持热替换：回退 ImageReader + Bitmap 帧路径（listener 已附着，帧随后就来）
+            directRender = false;
+            frameView.setVisibility(View.VISIBLE);
+            imageView.setVisibility(View.INVISIBLE);
+            mainHandler.post(() -> Toast.makeText(this, "直渲不可用，已回退帧模式：" + err, Toast.LENGTH_SHORT).show());
+        }
+    }
+
+    private void switchBackToReader() {
+        if (!directRender || session == null) return;
+        directRender = false;
+        Surface reader = session.getReaderSurface();
+        if (reader != null) {
+            String err = session.switchSurface(reader);
+            if (err != null && !err.isEmpty()) {
+                mainHandler.post(() -> Toast.makeText(this, "恢复帧输出失败：" + err, Toast.LENGTH_LONG).show());
+            }
+        }
+        frameView.setVisibility(View.VISIBLE);
+        imageView.setVisibility(View.INVISIBLE);
+    }
+
+    /** 直渲帧到达：只做 fps 统计与占位隐藏，绘制由 TextureView 自主完成。 */
+    private void onDirectFrame() {
+        placeholder.setVisibility(android.view.View.GONE);
+        frames++;
+        long now = System.currentTimeMillis();
+        if (fpsWindowStart == 0L) fpsWindowStart = now;
+        if (now - fpsWindowStart >= 1000L) {
+            fps = (int) (frames * 1000L / (now - fpsWindowStart));
+            frames = 0;
+            fpsWindowStart = now;
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // 页面不可见时切回 ImageReader：任务截图的帧缓存要持续更新，直渲挂着缓存会停在旧画面
+        switchBackToReader();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 回到前台且 Surface 还活着时重新切回直渲
+        if (previewSurface != null && imageView.isAvailable() && attachedDisplayId > 0) {
+            switchToPreview();
+        }
+    }
+
+    /** ImageView 里图片实际占据的矩形（fitCenter）——已由 FrameView.imageRect() 取代。 */
 
     private final java.util.concurrent.ExecutorService touchExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "vd-touch-img"));
@@ -798,6 +937,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         watchStopped = true;
         statusTickRunning = false;
         mainHandler.removeCallbacks(statusTick);
+        // 直渲模式下先把输出切回 ImageReader（onSurfaceTextureDestroyed 可能先于/晚于本方法）
+        switchBackToReader();
         if (session != null) session.setFrameListener(null);
         if (lastBitmap != null && !lastBitmap.isRecycled()) lastBitmap.recycle();
         lastBitmap = null;

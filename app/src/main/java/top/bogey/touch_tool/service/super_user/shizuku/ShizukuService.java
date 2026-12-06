@@ -27,6 +27,8 @@ import top.bogey.touch_tool.utils.AppLog;
 public class ShizukuService extends IShizukuService.Stub {
     private static final String TAG = "VDShellService";
     private final Map<Integer, Object> displays = new java.util.concurrent.ConcurrentHashMap<>();
+    /** displayId → 建屏回调（IVirtualDisplayCallback 代理）：setVirtualDisplaySurface 需要 token */
+    private final Map<Integer, Object> displayTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private Object displayManagerProxy;
     private String lastDisplayError = "";
     private CommandShellSession commandShellSession;
@@ -79,6 +81,7 @@ public class ShizukuService extends IShizukuService.Stub {
             int displayId = (Integer) result;
             if (displayId > 0) {
                 displays.put(displayId, result);
+                displayTokens.put(displayId, callback);
                 lastDisplayError = "";
             } else {
                 lastDisplayError = "返回非正数 " + displayId;
@@ -106,11 +109,43 @@ public class ShizukuService extends IShizukuService.Stub {
             releaseVirtualDisplay(id);
         }
         displays.clear();
+        displayTokens.clear();
+    }
+
+    /**
+     * 热替换虚拟屏的输出 Surface（DisplayManagerGlobal.setVirtualDisplaySurface）。
+     * 预览页用 SurfaceTexture 直渲时把输出切到预览 Surface，退出时换回 ImageReader。
+     * 返回空串表示成功，否则为错误描述。
+     */
+    @Override
+    public String setVirtualDisplaySurface(int displayId, Surface surface) {
+        try {
+            Object callback = displayTokens.get(displayId);
+            if (callback == null) return "display " + displayId + " 不存在或已释放";
+            Object token = callback.getClass().getMethod("asBinder").invoke(callback);
+            Object displayManager = getDisplayManagerProxy();
+            for (Method method : displayManager.getClass().getMethods()) {
+                if (!"setVirtualDisplaySurface".equals(method.getName())) continue;
+                Class<?>[] types = method.getParameterTypes();
+                if (types.length == 2 && types[0] == IBinder.class && types[1] == Surface.class) {
+                    method.setAccessible(true);
+                    method.invoke(displayManager, token, surface);
+                    Log.i(TAG, "display " + displayId + " Surface 已切换");
+                    shellLog("display " + displayId + " Surface 已切换");
+                    return "";
+                }
+            }
+            return "ROM 未提供 setVirtualDisplaySurface";
+        } catch (Throwable throwable) {
+            Log.w(TAG, "切换 Surface 失败", throwable);
+            return String.valueOf(throwable);
+        }
     }
 
     @Override
     public void releaseVirtualDisplay(int displayId) {
         displays.remove(displayId);
+        displayTokens.remove(displayId);
         try {
             // 用输入命令关闭该屏上的窗口，display 本身随 Surface 释放回收
             if (commandShellSession != null) {

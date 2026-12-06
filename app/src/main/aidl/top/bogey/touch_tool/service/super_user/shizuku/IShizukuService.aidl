@@ -20,4 +20,5 @@ interface IShizukuService {
     String diagnoseInjection() = 12;
     String getLastVirtualDisplayError() = 13;
     boolean injectMoves(int displayId, in float[] xs, in float[] ys) = 14;
+    String setVirtualDisplaySurface(int displayId, in Surface surface) = 15;
 }

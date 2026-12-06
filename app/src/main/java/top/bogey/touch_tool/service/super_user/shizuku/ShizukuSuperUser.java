@@ -225,6 +225,16 @@ public class ShizukuSuperUser implements ISuperUser {
         }
     }
 
+    /** 热替换虚拟屏输出 Surface（直渲预览用），返回空串表示成功。 */
+    public String setVirtualDisplaySurface(int displayId, android.view.Surface surface) {
+        if (shizukuService == null) return "Shizuku 未连接";
+        try {
+            return shizukuService.setVirtualDisplaySurface(displayId, surface);
+        } catch (Throwable throwable) {
+            return String.valueOf(throwable);
+        }
+    }
+
     @Override
     public CmdResult runCommand(String cmd) {
         if (shizukuService != null) {

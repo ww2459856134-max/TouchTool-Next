@@ -42,8 +42,13 @@
             android:layout_weight="1"
             android:background="@drawable/bg_vd_preview">
 
-            <top.bogey.touch_tool.ui.display.FrameView
+            <TextureView
                 android:id="@+id/imgScreen"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <top.bogey.touch_tool.ui.display.FrameView
+                android:id="@+id/imgFrame"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
