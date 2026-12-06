@@ -541,6 +541,20 @@ public class ShizukuVirtualDisplayManager {
      * sendAfter 为 true 时粘贴完再注入一次回车，用于聊天场景直接发送。
      * 使用前提：先用点击注入让副屏的目标输入框获得焦点。
      */
+    /** 向副屏注入回车键（发送消息用）。 */
+    public static String pressEnter(int displayId) {
+        try {
+            ISuperUser superUser = SuperUser.getInstance();
+            if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
+                if (shizuku.injectKey(displayId, KEYCODE_ENTER)) return null;
+            }
+            run("input -d " + displayId + " keyevent " + KEYCODE_ENTER);
+            return null;
+        } catch (Throwable t) {
+            return t.getMessage();
+        }
+    }
+
     public static String pasteText(int displayId, String text, boolean sendAfter) {
         if (displayId <= 0) return "副屏未就绪";
         if (text == null || text.isEmpty()) return "没有可输入的文字";

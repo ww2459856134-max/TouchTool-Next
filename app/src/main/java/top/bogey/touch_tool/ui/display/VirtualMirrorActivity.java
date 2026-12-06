@@ -615,7 +615,11 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         });
     }
 
-    /** 输入文字对话框：粘贴 / 粘贴并发送。粘贴目标为副屏当前获得焦点的输入框。 */
+    /**
+     * 输入文字对话框（直通模式）：主屏打字，文字经无障碍 ACTION_SET_TEXT 直接写进
+     * 副屏焦点输入框——全程不经输入法，副屏键盘弹不弹都无所谓。
+     * 写入失败时回退剪贴板+粘贴键注入。
+     */
     private void showTextInputDialog() {
         int displayId = attachedDisplayId;
         if (displayId <= 0) {
@@ -636,29 +640,113 @@ public class VirtualMirrorActivity extends AppCompatActivity {
 
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("输入文字到副屏 #" + displayId)
-                .setMessage("先点一下副屏的输入框让它获得焦点，再粘贴。")
+                .setMessage("先点一下副屏的输入框，再在这里输入。文字直接写进输入框，全程不需要副屏键盘。")
                 .setView(box)
                 .setNegativeButton("取消", null)
-                .setPositiveButton("粘贴", (dialog, which) ->
-                        sendPaste(displayId, editText.getText().toString(), false))
-                .setNeutralButton("粘贴并发送", (dialog, which) ->
-                        sendPaste(displayId, editText.getText().toString(), true))
+                .setPositiveButton("输入", (dialog, which) ->
+                        sendDirectText(displayId, editText.getText().toString(), false))
+                .setNeutralButton("输入并发送", (dialog, which) ->
+                        sendDirectText(displayId, editText.getText().toString(), true))
                 .show();
     }
 
-    private void sendPaste(int displayId, String text, boolean sendAfter) {
+    /** 文字直通：无障碍 SET_TEXT 写入 → 失败回退剪贴板粘贴 → 发送时找"发送"按钮点击，找不到注入回车。 */
+    private void sendDirectText(int displayId, String text, boolean sendAfter) {
         if (text == null || text.isEmpty()) {
             Toast.makeText(this, "没有输入文字", Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(this, sendAfter ? "正在粘贴并发送…" : "正在粘贴…", Toast.LENGTH_SHORT).show();
-        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
-            if (error != null) {
-                Toast.makeText(this, "输入失败：" + error, Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, sendAfter ? "已粘贴并发送" : "已粘贴", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "正在输入…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String err = writeTextToFocusedEditable(displayId, text);
+            if (err != null) {
+                // 回退：剪贴板 + 粘贴键注入
+                String pasteErr = ShizukuVirtualDisplayManager.pasteText(displayId, text, false);
+                if (pasteErr == null) err = null;
             }
-        }, () -> ShizukuVirtualDisplayManager.pasteText(displayId, text, sendAfter));
+            if (err != null) {
+                final String msg = err;
+                mainHandler.post(() -> Toast.makeText(this, "输入失败：" + msg + "；先点一下副屏输入框再试", Toast.LENGTH_LONG).show());
+                return;
+            }
+            String sendErr = null;
+            if (sendAfter) {
+                // 优先点副屏上的"发送"按钮；找不到再注入回车
+                if (!clickSendButton(displayId)) {
+                    sendErr = ShizukuVirtualDisplayManager.pressEnter(displayId);
+                }
+            }
+            final String finalSendErr = sendErr;
+            mainHandler.post(() -> {
+                if (finalSendErr != null) {
+                    Toast.makeText(this, "文字已输入，但发送失败：" + finalSendErr, Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, sendAfter ? "已输入并发送" : "已输入", Toast.LENGTH_SHORT).show();
+                }
+            });
+        }, "vd-input").start();
+    }
+
+    /** 无障碍直接写文本：追加进副屏焦点输入框，完全不经输入法。返回 null 成功。 */
+    private String writeTextToFocusedEditable(int displayId, String text) {
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null || !service.isEnabled()) return "无障碍服务未连上";
+        StringBuilder diag = new StringBuilder();
+        android.view.accessibility.AccessibilityNodeInfo node = findFocusedEditableNode(displayId, diag);
+        if (node == null) return "没找到副屏输入框（" + diag + "）";
+        try {
+            CharSequence existing = node.getText();
+            String merged = (existing == null ? "" : existing.toString()) + text;
+            android.os.Bundle args = new android.os.Bundle();
+            args.putCharSequence(
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, merged);
+            if (node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return null;
+            return "输入框拒绝写入";
+        } catch (Throwable t) {
+            return t.getMessage();
+        } finally {
+            node.recycle();
+        }
+    }
+
+    /** 点副屏上的"发送"按钮（聊天场景），找不到返回 false。 */
+    private boolean clickSendButton(int displayId) {
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null || !service.isEnabled()) return false;
+        try {
+            android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
+                    service.getWindowsOnAllDisplays();
+            if (all == null) return false;
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.get(displayId);
+            if (windows == null) return false;
+            for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                if (root == null) continue;
+                android.view.accessibility.AccessibilityNodeInfo send = findNodeWithText(root, "发送", 0);
+                if (send != null) {
+                    boolean ok = send.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+                    send.recycle();
+                    if (ok) return true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 深度优先找文本为指定内容的可见节点。 */
+    private static android.view.accessibility.AccessibilityNodeInfo findNodeWithText(
+            android.view.accessibility.AccessibilityNodeInfo node, String text, int depth) {
+        if (node == null || depth > 40) return null;
+        CharSequence label = node.getText();
+        if (label != null && text.contentEquals(label)) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            android.view.accessibility.AccessibilityNodeInfo found = findNodeWithText(child, text, depth + 1);
+            if (found != null) return found;
+        }
+        return null;
     }
 
     @Override
