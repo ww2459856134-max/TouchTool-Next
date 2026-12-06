@@ -1,6 +1,5 @@
 package top.bogey.touch_tool.ui.display;
 
-import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.RectF;
 import android.os.Bundle;
@@ -72,24 +71,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         public void run() {
             if (isFinishing() || watchStopped) return;
             updateStatusText();
-            // 副屏状态栏叠加：私有虚拟屏上 SystemUI 不画状态栏，预览里补一条真实时间/电量
-            imageView.setStatusBarInfo(clockNow(), batteryPct);
             mainHandler.postDelayed(this, 1000L);
-        }
-    };
-
-    private String clockNow() {
-        return new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
-                .format(new java.util.Date());
-    }
-
-    private int batteryPct = -1;
-    private final android.content.BroadcastReceiver batteryReceiver = new android.content.BroadcastReceiver() {
-        @Override
-        public void onReceive(Context context, android.content.Intent intent) {
-            int level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
-            int scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
-            if (level >= 0 && scale > 0) batteryPct = Math.round(level * 100f / scale);
         }
     };
 
@@ -106,9 +88,6 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         placeholder = findViewById(R.id.txtPlaceholder);
         // 状态栏秒级心跳与帧回调解耦：副屏静止无新帧时状态栏也要照常显示/更新
         startStatusTick();
-        // 副屏状态栏叠加需要真实电量：sticky 广播注册后立刻能收到当前电量
-        registerReceiver(batteryReceiver,
-                new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
 
         findViewById(R.id.btnTapCenter).setOnClickListener(v -> tap(0.5f, 0.5f));
         // 输入法收起一次后再也弹不起（虚拟屏下 IME 状态卡死的系统老问题）：
@@ -807,10 +786,6 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         watchStopped = true;
         statusTickRunning = false;
         mainHandler.removeCallbacks(statusTick);
-        try {
-            unregisterReceiver(batteryReceiver);
-        } catch (Throwable ignored) {
-        }
         if (session != null) session.setFrameListener(null);
         if (lastBitmap != null && !lastBitmap.isRecycled()) lastBitmap.recycle();
         lastBitmap = null;
