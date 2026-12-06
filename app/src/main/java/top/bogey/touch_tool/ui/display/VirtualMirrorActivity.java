@@ -120,7 +120,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         findViewById(R.id.btnInput).setOnClickListener(v -> showTextInputDialog());
         // 导航三键：注入 keyevent，应用内返回失效/退出应用的兜底操作
         findViewById(R.id.btnBack).setOnClickListener(v -> pressKey(4)); // KEYCODE_BACK
-        findViewById(R.id.btnHome).setOnClickListener(v -> pressKey(3)); // KEYCODE_HOME
+        // 副屏没有系统桌面（MIUI 桌面单实例钉死主屏），系统 HOME 在副屏上无效——
+        // 「主页」改为打开自家副屏桌面（应用图标网格，点图标在本屏打开应用）
+        findViewById(R.id.btnHome).setOnClickListener(v -> openVdHome());
         findViewById(R.id.btnRecents).setOnClickListener(v -> pressKey(187)); // KEYCODE_APP_SWITCH
         // 监听输入法可见性：弹键盘修复后用它在主屏侧判断是否弹出来了
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
@@ -523,6 +525,15 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         return new int[]{
                 Math.round(Math.max(0f, Math.min(1f, fx)) * displayWidth),
                 Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight)};
+    }
+
+    /** 副屏桌面：经 shell am start --display 开到副屏。 */
+    private void openVdHome() {
+        int id = attachedDisplayId;
+        if (id <= 0) return;
+        new Thread(() -> ShizukuVirtualDisplayManager.run(
+                "am start --display " + id + " -n " + getPackageName()
+                        + "/.ui.display.VirtualHomeActivity --ei displayId " + id), "vd-home").start();
     }
 
     /** 向副屏注入按键（返回/主页/多任务等），复用触摸注入线程。 */
