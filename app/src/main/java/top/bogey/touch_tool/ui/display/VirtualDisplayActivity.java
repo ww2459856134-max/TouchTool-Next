@@ -296,20 +296,74 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                         .addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0);
         List<ResolveInfo> sorted = new ArrayList<>(apps);
         sorted.sort(Comparator.comparing(o -> String.valueOf(o.loadLabel(packageManager))));
-        List<String> names = new ArrayList<>();
-        List<String> packages = new ArrayList<>();
+        List<String> allNames = new ArrayList<>();
+        List<String> allPackages = new ArrayList<>();
         for (ResolveInfo info : sorted) {
             if (info.activityInfo == null) continue;
             String pkg = info.activityInfo.packageName;
-            if (pkg.equals(getPackageName()) || packages.contains(pkg)) continue;
-            names.add(info.loadLabel(packageManager) + "\n" + pkg);
-            packages.add(pkg);
+            if (pkg.equals(getPackageName()) || allPackages.contains(pkg)) continue;
+            allNames.add(info.loadLabel(packageManager) + "\n" + pkg);
+            allPackages.add(pkg);
         }
-        new MaterialAlertDialogBuilder(this)
+
+        // 应用太多翻着累：标题下加搜索框，实时过滤（应用名和包名都能搜）
+        android.widget.EditText search = new android.widget.EditText(this);
+        search.setHint("搜索应用名或包名");
+        search.setSingleLine(true);
+        search.setTextSize(15f);
+
+        List<String> shownNames = new ArrayList<>(allNames);
+        List<String> shownPackages = new ArrayList<>(allPackages);
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<>(this,
+                android.R.layout.simple_list_item_1, shownNames);
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setAdapter(adapter);
+        list.setDividerHeight(0);
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 8);
+        box.setPadding(pad, pad, pad, 0);
+        box.addView(search);
+        box.addView(list, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 400)));
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("选择要拉到副屏的应用")
-                .setItems(names.toArray(new String[0]), (dialog, which) -> launch(displayId, packages.get(which)))
+                .setView(box)
                 .setNegativeButton("取消", null)
-                .show();
+                .create();
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            String pkg = shownPackages.get(position);
+            dialog.dismiss();
+            launch(displayId, pkg);
+        });
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                String query = s.toString().trim().toLowerCase();
+                shownNames.clear();
+                shownPackages.clear();
+                for (int i = 0; i < allNames.size(); i++) {
+                    if (query.isEmpty() || allNames.get(i).toLowerCase().contains(query)) {
+                        shownNames.add(allNames.get(i));
+                        shownPackages.add(allPackages.get(i));
+                    }
+                }
+                adapter.notifyDataSetChanged();
+                list.setSelection(0);
+            }
+        });
+        dialog.show();
     }
 
     private void launch(int displayId, String packageName) {
