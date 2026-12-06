@@ -51,6 +51,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private int rescueFails = 0;
     private volatile boolean imeWatchRunning = false;
     private volatile boolean watchStopped = false;
+    // 监视循环的实时诊断状态，拼在预览页状态栏末尾，方便定位"该修没修"卡在哪一环
+    private volatile String imeDiag = "";
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -199,7 +201,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             fpsWindowStart = now;
         }
         statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
-                + "　" + fps + " fps　帧 " + session.getFrameCount());
+                + "　" + fps + " fps　帧 " + session.getFrameCount()
+                + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
     }
 
     /** ImageView 里图片实际占据的矩形（fitCenter）。 */
@@ -270,6 +273,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (displayId <= 0) continue;
                 if (isImeVisible()) {
                     rescueFails = 0;
+                    imeDiag = "IME弹";
                     continue;
                 }
                 MainAccessibilityService service = MainApplication.getInstance().getService();
@@ -286,9 +290,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (focused == null) {
                     // 焦点不在输入框上：不是键盘卡死场景，重置失败计数
                     rescueFails = 0;
+                    imeDiag = "IME收·无焦点输入框";
                     continue;
                 }
-                if (rescueFails >= 3) continue;
+                if (rescueFails >= 3) {
+                    imeDiag = "IME收·修复连续失败已暂停";
+                    continue;
+                }
+                imeDiag = "IME收·输入框已聚焦·待修复";
                 if (System.currentTimeMillis() - lastAutoRescueMs < 3000L) continue;
                 lastAutoRescueMs = System.currentTimeMillis();
                 android.graphics.Rect bounds = new android.graphics.Rect();
@@ -305,7 +314,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }, "vd-ime-watch").start();
     }
 
-    /** 副屏上聚焦且可编辑的节点（判断用户是否点在输入框上），返回其屏幕坐标供重放点击。 */
+    /**
+     * 副屏上聚焦且可编辑的节点。两级匹配：
+     * 1) 树里 isFocused && isEditable 的节点（精确）；
+     * 2) 找不到时，若副屏有持焦窗口（window.isFocused），取该窗口里第一个 isEditable 节点
+     *    ——微信等自绘输入框的节点级 focus 标志可能不刷新，但窗口焦点是准的。
+     */
     private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(int displayId) {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return null;
@@ -317,14 +331,37 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (all.keyAt(i) != displayId) continue;
                 java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
                 if (windows == null) continue;
+                // 第一遍：精确匹配聚焦的可编辑节点
                 for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
                     android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
                     if (root == null) continue;
                     android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(root, 0);
                     if (found != null) return found;
                 }
+                // 第二遍：持焦窗口里的第一个可编辑节点
+                for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                    if (!window.isFocused()) continue;
+                    android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
+                    if (root == null) continue;
+                    android.view.accessibility.AccessibilityNodeInfo editable = findFirstEditable(root, 0);
+                    if (editable != null) return editable;
+                }
             }
         } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** 深度优先找第一个可编辑节点（不要求聚焦标志）。 */
+    private static android.view.accessibility.AccessibilityNodeInfo findFirstEditable(
+            android.view.accessibility.AccessibilityNodeInfo node, int depth) {
+        if (node == null || depth > 40) return null;
+        if (node.isEditable()) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
+            if (child == null) continue;
+            android.view.accessibility.AccessibilityNodeInfo found = findFirstEditable(child, depth + 1);
+            if (found != null) return found;
         }
         return null;
     }
@@ -333,7 +370,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private static android.view.accessibility.AccessibilityNodeInfo findFocusedEditable(
             android.view.accessibility.AccessibilityNodeInfo node, int depth) {
         if (node == null || depth > 40) return null;
-        if (node.isFocused() && node.isEditable()) return node;
+        if (node.isEditable() && node.isFocused()) return node;
         for (int i = 0; i < node.getChildCount(); i++) {
             android.view.accessibility.AccessibilityNodeInfo child = node.getChild(i);
             if (child == null) continue;

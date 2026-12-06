@@ -438,10 +438,10 @@ public class ShizukuVirtualDisplayManager {
     /**
      * 输入法是否正在显示，最权威的信号：直接问系统输入法管理服务。
      * 注意：dumpsys 整段输出有几十 KB，轮询时全量走 binder 会把 Shizuku 通道堵死，
-     * 整个 App 都会跟着卡——必须在服务端 grep 过滤，只回传匹配的那一行。
+     * 必须截断——取前 8KB（IMMS 状态字段都在开头），App 端自行解析。
      */
     public static boolean isImeShown() {
-        String out = runScript("dumpsys input_method | grep -m1 -E 'mInputShown|mImeShown|mImeWindowVis'");
+        String out = runScript("dumpsys input_method | head -c 8000");
         if (out == null || out.isEmpty()) return false;
         return out.contains("mInputShown=true")
                 || out.contains("mImeShown=true")
