@@ -40,6 +40,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private long fpsWindowStart = 0L;
     private int fps = 0;
     private Bitmap lastBitmap;
+    // 最后一次点按的副屏坐标（"弹键盘"重放用）与输入法可见性（主屏侧 insets 监听）
+    private int lastTapX = -1;
+    private int lastTapY = -1;
+    private volatile boolean imeVisible = false;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -54,9 +58,17 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         placeholder = findViewById(R.id.txtPlaceholder);
 
         findViewById(R.id.btnTapCenter).setOnClickListener(v -> tap(0.5f, 0.5f));
+        // 输入法收起一次后再也弹不起（虚拟屏下 IME 状态卡死的系统老问题）：
+        // 重启输入法服务清掉卡死状态，再重放上次点击位置重新触发弹出
+        findViewById(R.id.btnIme).setOnClickListener(v -> rescueIme());
         // 绕过输入法的文字输入：副屏 IME 弹起受系统单输入法路由限制，时灵时不灵，
         // 改走剪贴板 + 粘贴键注入，稳定且支持中文
         findViewById(R.id.btnInput).setOnClickListener(v -> showTextInputDialog());
+        // 监听输入法可见性：弹键盘修复后用它在主屏侧判断是否弹出来了
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+            imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
+            return v.onApplyWindowInsets(insets);
+        });
         findViewById(R.id.btnClose).setOnClickListener(v -> {
             if (attachedDisplayId > 0) {
                 new Thread(() -> ShizukuVirtualDisplayManager.closeDisplay(attachedDisplayId), "vd-stop").start();
@@ -222,7 +234,56 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         int id = attachedDisplayId;
         if (id <= 0) return;
         int[] p = toDisplay(fx, fy);
+        // 记录最后一次点按位置：输入法弹不出时"弹键盘"要重放这个位置
+        lastTapX = p[0];
+        lastTapY = p[1];
         touchExecutor.execute(() -> ShizukuVirtualDisplayManager.touchUp(id, p[0], p[1]));
+    }
+
+    /**
+     * 弹键盘修复：force-stop 输入法进程清掉虚拟屏上卡死的 IME 状态，
+     * 服务重启后重放最后一次点击位置，让系统重新走一次完整的焦点切换 + 弹出流程；
+     * 没弹出来就再点一次，最多两轮。
+     */
+    private void rescueIme() {
+        int displayId = attachedDisplayId;
+        if (displayId <= 0) {
+            Toast.makeText(this, "副屏还没就绪", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int tapX = lastTapX;
+        final int tapY = lastTapY;
+        Toast.makeText(this, "正在重置输入法…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String error = ShizukuVirtualDisplayManager.restartImeService();
+            try {
+                Thread.sleep(700L);
+            } catch (InterruptedException ignored) {
+            }
+            if (error != null) {
+                String finalError = error;
+                mainHandler.post(() -> Toast.makeText(this, "重置失败：" + finalError, Toast.LENGTH_SHORT).show());
+                return;
+            }
+            for (int round = 0; round < 2; round++) {
+                if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
+                try {
+                    Thread.sleep(1000L);
+                } catch (InterruptedException ignored) {
+                }
+                if (imeVisible) break;
+                if (round == 0 && tapX >= 0 && tapY >= 0) {
+                    // 没弹出来，等一下再重放一次点击
+                    try {
+                        Thread.sleep(500L);
+                    } catch (InterruptedException ignored) {
+                    }
+                }
+            }
+            mainHandler.post(() -> Toast.makeText(this,
+                    imeVisible ? "输入法已弹出" : "仍未弹出：先点一下输入框，再按一次弹键盘",
+                    Toast.LENGTH_LONG).show());
+        }, "vd-ime").start();
     }
 
     private void tap(float fx, float fy) {

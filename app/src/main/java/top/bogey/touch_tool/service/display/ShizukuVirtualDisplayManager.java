@@ -404,6 +404,22 @@ public class ShizukuVirtualDisplayManager {
     private static final int KEYCODE_ENTER = 66;
 
     /**
+     * 重启系统输入法服务：虚拟屏上输入法收起一次后就再也弹不起（IME 目标状态卡死）时，
+     * force-stop 输入法进程让系统重建 IME 连接，下次点击输入框即可重新走完整弹出流程。
+     * 返回 null 表示成功，否则为错误描述。
+     */
+    public static String restartImeService() {
+        try {
+            String pkg = run("settings get secure default_input_method");
+            if (pkg == null || pkg.trim().isEmpty() || "null".equals(pkg.trim())) return "拿不到当前输入法";
+            run("am force-stop " + pkg.trim());
+            return null;
+        } catch (Throwable throwable) {
+            return throwable.getMessage();
+        }
+    }
+
+    /**
      * 绕过输入法向副屏输入文字（虚拟屏的输入法弹起受系统单 IME 路由限制，时灵时不灵）：
      * 先把文字放进系统剪贴板，再对副屏注入"粘贴"按键，由副屏输入框自己完成粘贴；
      * sendAfter 为 true 时粘贴完再注入一次回车，用于聊天场景直接发送。
