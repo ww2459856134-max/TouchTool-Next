@@ -27,6 +27,8 @@ import top.bogey.touch_tool.utils.AppLog;
 public class ShizukuService extends IShizukuService.Stub {
     private static final String TAG = "VDShellService";
     private final Map<Integer, Object> displays = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 建屏唯一名计数器 */
+    private int displaySeq = 1;
     /** displayId → 建屏回调（IVirtualDisplayCallback 代理）：setVirtualDisplaySurface 需要 token */
     private final Map<Integer, Object> displayTokens = new java.util.concurrent.ConcurrentHashMap<>();
     private Object displayManagerProxy;
@@ -497,8 +499,10 @@ public class ShizukuService extends IShizukuService.Stub {
 
     private Object buildConfig(int width, int height, int dpi, int flags, Surface surface) throws Exception {
         Class<?> builderClass = Class.forName("android.hardware.display.VirtualDisplayConfig$Builder");
+        // 每块屏唯一名字：部分 ROM 对同名显示会顶掉旧屏（开第二个关第一个），
+        // 唯一化后多副屏并存才可靠
         Object builder = builderClass.getConstructor(String.class, int.class, int.class, int.class)
-                .newInstance("TouchToolVirtualDisplay", width, height, dpi);
+                .newInstance("TouchToolVD-" + String.format("%04x", displaySeq++), width, height, dpi);
         try {
             builderClass.getMethod("setFlags", int.class).invoke(builder, flags);
         } catch (Throwable ignored) {
