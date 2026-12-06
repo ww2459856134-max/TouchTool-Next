@@ -28,7 +28,6 @@ public class FrameView extends View {
     private final RectF dst = new RectF();
     private Bitmap frame;
 
-    private final Paint barPaint = new Paint();
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -45,19 +44,26 @@ public class FrameView extends View {
 
     public FrameView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        barPaint.setColor(0x66000000);
+        // 主屏状态栏高度（px）：状态栏文字与图标的尺寸基准，投影半径也按它推
+        int barPx = 60;
+        try {
+            int id = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
+            int dimen = id > 0 ? context.getResources().getDimensionPixelSize(id) : 0;
+            int screenW = context.getResources().getDisplayMetrics().widthPixels;
+            if (dimen > 0 && screenW > 0) {
+                statusBarRatio = dimen / (float) screenW;
+                barPx = dimen;
+            }
+        } catch (Throwable ignored) {
+        }
         textPaint.setColor(0xFFFFFFFF);
         textPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        // 文字带投影：浅色/深色应用页面上都可读，观感接近原生状态栏图标（透明无底色）
+        textPaint.setShadowLayer(barPx * 0.06f, 0, barPx * 0.04f, 0xAA000000);
+        fillPaint.setShadowLayer(barPx * 0.06f, 0, barPx * 0.04f, 0xAA000000);
         strokePaint.setColor(0xFFFFFFFF);
         strokePaint.setStyle(Paint.Style.STROKE);
         fillPaint.setColor(0xFFFFFFFF);
-        try {
-            int id = context.getResources().getIdentifier("status_bar_height", "dimen", "android");
-            int barPx = id > 0 ? context.getResources().getDimensionPixelSize(id) : 0;
-            int screenW = context.getResources().getDisplayMetrics().widthPixels;
-            if (barPx > 0 && screenW > 0) statusBarRatio = barPx / (float) screenW;
-        } catch (Throwable ignored) {
-        }
     }
 
     public Bitmap getFrame() {
@@ -117,34 +123,43 @@ public class FrameView extends View {
         if (showStatusBar) drawStatusBar(canvas, dst);
     }
 
-    /** 在画面顶部画一条模拟状态栏：左侧时间，右侧电量。 */
+    /** 在画面顶部画原生风格的状态栏：透明底，左时间右电池，文字带投影。 */
     private void drawStatusBar(Canvas canvas, RectF imageRect) {
         float barH = imageRect.width() * statusBarRatio;
         if (barH < 8f) return;
-        canvas.drawRect(imageRect.left, imageRect.top, imageRect.right, imageRect.top + barH, barPaint);
-        float textSize = barH * 0.62f;
+        float textSize = barH * 0.52f;
         textPaint.setTextSize(textSize);
-        float pad = barH * 0.28f;
+        float pad = barH * 0.32f;
         float textY = imageRect.top + barH * 0.5f - (textPaint.ascent() + textPaint.descent()) / 2f;
         if (!clock.isEmpty()) {
             canvas.drawText(clock, imageRect.left + pad, textY, textPaint);
         }
-        if (batteryPct >= 0) {
-            String text = batteryPct + "%";
-            float tw = textPaint.measureText(text);
-            canvas.drawText(text, imageRect.right - pad - tw, textY, textPaint);
-            // 简易电池图标
-            float iconW = barH * 0.5f;
-            float iconH = barH * 0.3f;
-            float ix = imageRect.right - pad - tw - iconW - barH * 0.15f;
-            float iy = imageRect.top + (barH - iconH) / 2f;
-            strokePaint.setStrokeWidth(Math.max(1f, barH * 0.04f));
-            canvas.drawRect(ix, iy, ix + iconW, iy + iconH, strokePaint);
-            float fillW = iconW * Math.max(0f, Math.min(1f, batteryPct / 100f)) - strokePaint.getStrokeWidth();
-            if (fillW > 0) {
-                canvas.drawRect(ix + strokePaint.getStrokeWidth(), iy + strokePaint.getStrokeWidth(),
-                        ix + strokePaint.getStrokeWidth() + fillW, iy + iconH - strokePaint.getStrokeWidth(), fillPaint);
-            }
+        if (batteryPct < 0) return;
+        // 电池图标：横置胶囊 + 电量填充 + 正极触点，原生风格
+        float iconW = barH * 0.42f;
+        float iconH = barH * 0.5f * 0.9f;
+        float cap = barH * 0.08f;
+        float stroke = Math.max(1.2f, barH * 0.035f);
+        float ix = imageRect.right - pad - textSize * 1.6f - iconW;
+        float iy = imageRect.top + (barH - iconH) / 2f;
+        strokePaint.setStrokeWidth(stroke);
+        float r = iconH * 0.25f;
+        canvas.drawRoundRect(ix, iy, ix + iconW, iy + iconH, r, r, strokePaint);
+        // 正极触点
+        canvas.drawRoundRect(ix + iconW, iy + iconH * 0.3f, ix + iconW + cap, iy + iconH * 0.7f,
+                cap * 0.4f, cap * 0.4f, fillPaint);
+        // 电量填充（低电量 <20% 显示红色）
+        float availW = iconW - stroke * 2f - stroke;
+        float fillW = availW * Math.max(0f, Math.min(1f, batteryPct / 100f));
+        if (fillW > 0) {
+            fillPaint.setColor(batteryPct < 20 ? 0xFFFF3B30 : 0xFFFFFFFF);
+            canvas.drawRoundRect(ix + stroke, iy + stroke, ix + stroke + fillW + stroke * 0.5f,
+                    iy + iconH - stroke, r * 0.7f, r * 0.7f, fillPaint);
+            fillPaint.setColor(0xFFFFFFFF);
         }
+        // 电量百分比
+        String text = batteryPct + "%";
+        float tw = textPaint.measureText(text);
+        canvas.drawText(text, imageRect.right - pad - tw, textY, textPaint);
     }
 }
