@@ -118,6 +118,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         // 绕过输入法的文字输入：副屏 IME 弹起受系统单输入法路由限制，时灵时不灵，
         // 改走剪贴板 + 粘贴键注入，稳定且支持中文
         findViewById(R.id.btnInput).setOnClickListener(v -> showTextInputDialog());
+        // 导航三键：注入 keyevent，应用内返回失效/退出应用的兜底操作
+        findViewById(R.id.btnBack).setOnClickListener(v -> pressKey(4)); // KEYCODE_BACK
+        findViewById(R.id.btnHome).setOnClickListener(v -> pressKey(3)); // KEYCODE_HOME
+        findViewById(R.id.btnRecents).setOnClickListener(v -> pressKey(187)); // KEYCODE_APP_SWITCH
         // 监听输入法可见性：弹键盘修复后用它在主屏侧判断是否弹出来了
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
@@ -503,8 +507,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight)};
     }
 
-    private void touchDown(float fx, float fy) {
+    /** 向副屏注入按键（返回/主页/多任务等），复用触摸注入线程。 */
+    private void pressKey(int keyCode) {
         int id = attachedDisplayId;
+        if (id <= 0) return;
+        touchExecutor.execute(() -> ShizukuVirtualDisplayManager.pressKey(id, keyCode));
+    }
+
+    private void touchDown(float fx, float fy) {        int id = attachedDisplayId;
         if (id <= 0) return;
         int[] p = toDisplay(fx, fy);
         touchExecutor.execute(() -> ShizukuVirtualDisplayManager.touchDown(id, p[0], p[1]));
