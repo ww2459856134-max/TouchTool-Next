@@ -152,7 +152,19 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private final MirrorDisplaySession.FrameListener frameListener = new MirrorDisplaySession.FrameListener() {
         @Override
         public void onFrame(Bitmap bitmap, long timestampMs) {
-            mainHandler.post(() -> showFrame(bitmap));
+            // 合帧投递：UI 线程繁忙时每帧 post 会导致排队堆积——Buffer 池（4 张）被占满后
+            // 反压虚拟屏渲染，副屏掉帧。改成只在 UI 线程调度一次，绘制时取最新一帧，
+            // 被跳过的帧立即 recycle 释放 Buffer，120fps 下也只按主屏 vsync 节奏画
+            Bitmap toRecycle = null;
+            boolean schedule;
+            synchronized (pendingLock) {
+                if (pendingFrame != null && pendingFrame != bitmap) toRecycle = pendingFrame;
+                pendingFrame = bitmap;
+                schedule = !drawScheduled;
+                drawScheduled = true;
+            }
+            if (toRecycle != null) toRecycle.recycle();
+            if (schedule) mainHandler.post(VirtualMirrorActivity.this::drainFrame);
         }
 
         @Override
@@ -172,7 +184,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 displayWidth = existing.width;
                 displayHeight = existing.height;
                 // 管理页为了缩略图把帧率压到 1fps，进预览要调回来
-                session.setMaxFps(90);
+                session.setMaxFps(120);
                 session.setFrameListener(frameListener);
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
                 startImeWatch();
@@ -196,7 +208,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 session = created.mirror;
                 attachedDisplayId = id;
-                session.setMaxFps(90);
+                session.setMaxFps(120);
                 session.setFrameListener(frameListener);
                 // 不再自动拉起应用：ActivityOptions 被 ROM 忽略时会把应用开到主屏，
                 // 表现为“一打开就跳到设置页”。改为提示用户从管理页启动应用。
