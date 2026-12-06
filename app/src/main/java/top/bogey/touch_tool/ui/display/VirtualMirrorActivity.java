@@ -46,10 +46,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean directRender = false;
     /** 直渲使用的 SurfaceTexture Surface：切回 ImageReader 时要重新切回来 */
     private Surface previewSurface;
+    /** 父容器未 layout 时挂起的 fitCenter 布局回调标志，防重复 post */
+    private boolean fitLayoutPending = false;
     /** 直渲的 SurfaceTexture：建屏完成后要按真实分辨率重设 buffer（available 可能早于建屏） */
     private SurfaceTexture previewTexture;
-    private final android.graphics.Matrix touchMatrix = new android.graphics.Matrix();
-    private final float[] touchPoint = new float[2];
     private MaterialTextView statusView;
     private MaterialTextView placeholder;
     private int frames = 0;
@@ -139,18 +139,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
 
     /**
      * 触摸反算：把预览视图坐标换算成副屏坐标。
-     * 直渲模式用 TextureView 的变换矩阵逆变换（fitCenter 后仍精确）；
+     * 直渲模式下 TextureView 布局与副屏同比例（布局级 fitCenter），直接线性映射；
      * 帧回退模式用 FrameView 的图像显示矩形；两者都不可用时按线性拉伸兜底。
      */
     private boolean handleTouch(View source, MotionEvent event) {
         float fx, fy;
-        if (directRender && source == imageView && imageView.getTransform(touchMatrix).invert(touchMatrix)) {
-            touchPoint[0] = event.getX();
-            touchPoint[1] = event.getY();
-            touchMatrix.mapPoints(touchPoint);
-            // 逆变换后的坐标就是副屏 buffer 坐标（buffer 尺寸 = displayWidth × displayHeight）
-            fx = touchPoint[0] / displayWidth;
-            fy = touchPoint[1] / displayHeight;
+        if (directRender && source == imageView) {
+            fx = event.getX() / Math.max(1, imageView.getWidth());
+            fy = event.getY() / Math.max(1, imageView.getHeight());
         } else if (source == frameView) {
             RectF rect = frameView.imageRect();
             fx = (event.getX() - rect.left) / rect.width();
@@ -369,16 +365,38 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }
     }
 
-    /** TextureView 铺满容器，用变换矩阵实现 fitCenter，避免副屏比例不同时画面变形。 */
+    /**
+     * TextureView 布局级 fitCenter：视图宽高直接设为副屏等比缩放后的尺寸并居中，
+     * 不依赖 setTransform（部分 ROM 上 transform 不生效，画面拉伸裁剪、触摸错位）。
+     * 视图与副屏同比例后，TextureView 默认的拉伸填充就是无失真的，触摸线性映射也精确。
+     */
     private void applyFitTransform(int viewWidth, int viewHeight) {
-        if (viewWidth <= 0 || viewHeight <= 0 || displayWidth <= 0) return;
-        float scale = Math.min(viewWidth / (float) displayWidth, viewHeight / (float) displayHeight);
-        float dw = displayWidth * scale;
-        float dh = displayHeight * scale;
-        android.graphics.Matrix matrix = new android.graphics.Matrix();
-        matrix.setScale(scale, scale);
-        matrix.postTranslate((viewWidth - dw) / 2f, (viewHeight - dh) / 2f);
-        imageView.setTransform(matrix);
+        android.view.ViewParent p = imageView.getParent();
+        if (!(p instanceof android.view.ViewGroup parent)) return;
+        int pw = parent.getWidth();
+        int ph = parent.getHeight();
+        if (pw <= 0 || ph <= 0 || displayWidth <= 0) {
+            // 父容器还没 layout：等布局完成后再算
+            if (!fitLayoutPending) {
+                fitLayoutPending = true;
+                imageView.post(() -> {
+                    fitLayoutPending = false;
+                    applyFitTransform(0, 0);
+                });
+            }
+            return;
+        }
+        float scale = Math.min(pw / (float) displayWidth, ph / (float) displayHeight);
+        int w = Math.round(displayWidth * scale);
+        int h = Math.round(displayHeight * scale);
+        android.view.ViewGroup.LayoutParams lp = imageView.getLayoutParams();
+        if (lp.width != w || lp.height != h) {
+            // 尺寸变化会重新触发 onSurfaceTextureSizeChanged，循环在这里自然收敛
+            android.widget.FrameLayout.LayoutParams flp =
+                    new android.widget.FrameLayout.LayoutParams(w, h, android.view.Gravity.CENTER);
+            imageView.setLayoutParams(flp);
+        }
+        imageView.setTransform(null);
     }
 
     private void switchToPreview() {
