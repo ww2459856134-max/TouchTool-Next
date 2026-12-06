@@ -91,6 +91,10 @@ public class SettingSaver {
     public final static SettingSave<Boolean> BLUEPRINT_RUN_BADGE = new SettingSave<>("BLUEPRINT_RUN_BADGE", true);
     /** 副屏用公开 display：注入能被 InputManager 接受（更顺），部分 ROM 会多出一个叠加窗口。 */
     public final static SettingSave<Boolean> VD_PUBLIC = new SettingSave<>("VD_PUBLIC", false);
+    /** 副屏启动器：建屏成功后自动把指定应用拉到副屏（默认关） */
+    public final static SettingSave<Boolean> VD_AUTO_LAUNCH = new SettingSave<>("VD_AUTO_LAUNCH", false);
+    /** 副屏启动器要自动打开的应用包名 */
+    public final static SettingSave<String> VD_AUTO_LAUNCH_PKG = new SettingSave<>("VD_AUTO_LAUNCH_PKG", "");
     public final static SettingSave<Float> BLUEPRINT_LAST_SCALE = new SettingSave<>("BLUEPRINT_LAST_SCALE", 0.75f);
     /// 蓝图最后打开的分组
     public final static SettingSave<String> BLUEPRINT_LAST_GROUP = new SettingSave<>("BLUEPRINT_LAST_GROUP", "");

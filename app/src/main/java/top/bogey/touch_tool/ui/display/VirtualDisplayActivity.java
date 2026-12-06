@@ -87,6 +87,20 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         publicSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PUBLIC.set(isChecked));
 
+        // 副屏启动器：建屏后自动打开指定应用（默认关，开关联动选择应用）
+        com.google.android.material.materialswitch.MaterialSwitch autoSwitch = findViewById(R.id.switchAutoLaunch);
+        autoSwitch.setChecked(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH.get());
+        autoSwitch.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH.set(isChecked);
+            if (isChecked && top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.get().isEmpty()) {
+                pickAutoLaunchApp();
+            } else if (isChecked) {
+                toast("建屏后将自动打开 " + top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.get());
+            }
+        });
+        findViewById(R.id.btnAutoLaunchApp).setOnClickListener(v -> pickAutoLaunchApp());
+        updateAutoLaunchLabel();
+
         findViewById(R.id.btnMulti).setOnClickListener(v -> pickAppForAll());
         findViewById(R.id.btnSavePreset).setOnClickListener(v -> savePreset());
         findViewById(R.id.btnApplyPreset).setOnClickListener(v -> applyPreset());
@@ -202,9 +216,22 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                 toast("创建失败：" + error);
             } else {
                 toast("副屏已创建，displayId=" + displayId);
+                maybeAutoLaunch(displayId);
                 refresh();
             }
         }, () -> ShizukuVirtualDisplayManager.createDisplay(preset));
+    }
+
+    /** 副屏启动器：开关打开且选了应用时，建屏完成后自动把应用拉到副屏。 */
+    private void maybeAutoLaunch(int displayId) {
+        if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH.get()) return;
+        String pkg = top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.get();
+        if (pkg.isEmpty()) return;
+        // 等副屏桌面就绪再拉应用，太早启动会被系统丢回主屏
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() ->
+                ShizukuVirtualDisplayManager.async(this, (error, err) ->
+                        toast(err == null ? "已自动在副屏 #" + displayId + " 打开 " + pkg : "自动启动失败：" + err),
+                        () -> ShizukuVirtualDisplayManager.launchAppReliable(displayId, pkg)), 1500L);
     }
 
     private void closeAll() {
@@ -290,6 +317,28 @@ public class VirtualDisplayActivity extends AppCompatActivity {
     }
 
     private void pickApp(int displayId) {
+        showAppPicker("选择要拉到副屏的应用", pkg -> launch(displayId, pkg));
+    }
+
+    /** 副屏启动器：只选择不启动，选完存设置供建屏后自动打开。 */
+    private void pickAutoLaunchApp() {
+        showAppPicker("选择建屏后自动打开的应用", pkg -> {
+            top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.set(pkg);
+            updateAutoLaunchLabel();
+            toast("已设为自动启动：" + pkg);
+        });
+    }
+
+    /** 按钮文本显示当前选中的自动启动应用。 */
+    private void updateAutoLaunchLabel() {
+        String pkg = top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.get();
+        findViewById(R.id.btnAutoLaunchApp).setEnabled(true);
+        ((android.widget.TextView) findViewById(R.id.btnAutoLaunchApp)).setText(
+                pkg.isEmpty() ? "选择自动启动的应用" : "自动启动：" + pkg + "（点击更换）");
+    }
+
+    /** 通用应用选择器：带搜索过滤的应用列表，选中回调包名。 */
+    private void showAppPicker(String title, java.util.function.Consumer<String> onPick) {
         PackageManager packageManager = getPackageManager();
         List<ResolveInfo> apps = packageManager.queryIntentActivities(
                 new android.content.Intent(android.content.Intent.ACTION_MAIN)
@@ -330,14 +379,14 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                 (int) top.bogey.touch_tool.utils.DisplayUtil.dp2px(this, 400)));
 
         androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("选择要拉到副屏的应用")
+                .setTitle(title)
                 .setView(box)
                 .setNegativeButton("取消", null)
                 .create();
         list.setOnItemClickListener((parent, view, position, id) -> {
             String pkg = shownPackages.get(position);
             dialog.dismiss();
-            launch(displayId, pkg);
+            onPick.accept(pkg);
         });
         search.addTextChangedListener(new android.text.TextWatcher() {
             @Override

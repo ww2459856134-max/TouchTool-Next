@@ -346,6 +346,24 @@ public class ShizukuVirtualDisplayManager {
         return null;
     }
 
+    /**
+     * 可靠启动：shell 的 am start --display 优先（不经过 ActivityOptions，
+     * ROM 忽略 launchDisplayId 把应用开到主屏的老问题不会发生）。
+     * 启动前先给副屏发 HOME 回到桌面，避免应用被堆进主屏已有的任务栈。
+     */
+    public static String launchAppReliable(int displayId, String packageName) {
+        if (displayId <= 0) return "副屏无效，不能启动应用";
+        Session session = getSession(displayId);
+        if (session == null) return "副屏不存在";
+        String component = resolveComponent(packageName);
+        if (!isSafeComponent(component)) return "包名或组件不合法：" + packageName;
+        pressKey(displayId, 3); // KEYCODE_HOME：先回副屏桌面再拉应用
+        run("am start --display " + displayId + " -n " + component);
+        session.packageName = packageName;
+        session.component = component;
+        return null;
+    }
+
     public static String launchOnAll(String packageName) {
         List<Session> sessions = listSessions();
         if (sessions.isEmpty()) return "没有可用的副屏";

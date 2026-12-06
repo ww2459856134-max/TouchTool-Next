@@ -247,6 +247,27 @@
                             android:text="公开屏模式（输入更顺，可能多一个叠加窗口）"
                             android:textSize="13sp" />
 
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchAutoLaunch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:checked="false"
+                            android:text="副屏启动器（建屏后自动打开指定应用）"
+                            android:textSize="13sp" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnAutoLaunchApp"
+                            style="?attr/materialButtonOutlinedStyle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:maxLines="1"
+                            android:textSize="12sp"
+                            android:text="选择自动启动的应用" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnInjectDiag"
                             style="?attr/materialButtonOutlinedStyle"
