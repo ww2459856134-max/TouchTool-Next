@@ -535,8 +535,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             String output = ShizukuVirtualDisplayManager.run(
                     "am start --display " + id + " -n " + getPackageName()
                             + "/.ui.display.VirtualHomeActivity --ei displayId " + id);
-            String finalOutput = output == null ? "无输出（命令未执行）" : output.replace("\n", " ").trim();
-            if (finalOutput.length() > 120) finalOutput = finalOutput.substring(0, 120) + "…";
+            String trimmed = output == null ? "无输出（命令未执行）" : output.replace("\n", " ").trim();
+            String finalOutput = trimmed.length() > 120 ? trimmed.substring(0, 120) + "…" : trimmed;
             mainHandler.post(() -> Toast.makeText(this, finalOutput, Toast.LENGTH_LONG).show());
         }, "vd-home").start();
     }
