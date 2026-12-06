@@ -495,8 +495,24 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }, "vd-ime").start();
     }
 
-    /** 修复核心：重启输入法进程 → 重放点击触发弹出 → 轮询确认（dumpsys 权威信号），未弹再重放一轮。返回是否成功。 */
+    /** 修复核心。三招递进：
+     * 1) 无障碍 ACTION_CLICK 点输入框节点——TextView.performClick 对已聚焦的输入框会直接
+     *    请求显示输入法，绕过"焦点没变化就不弹"的状态卡死（滑动回点正是焦点不变的场景），
+     *    且无需重启输入法，最轻量；
+     * 2) 重启输入法进程清掉卡死状态 → 等进程就绪 → 重放点击触发完整弹出流程；
+     * 3) 每轮之间再补一次 ACTION_CLICK，然后轮询确认（dumpsys 权威信号）。 */
     private boolean runImeRescue(int displayId, int tapX, int tapY) {
+        // 第一招：轻量点击，不重启输入法
+        if (clickFocusedEditable(displayId)) {
+            for (int i = 0; i < 4; i++) {
+                try {
+                    Thread.sleep(400L);
+                } catch (InterruptedException ignored) {
+                }
+                if (isImeVisible()) return true;
+            }
+        }
+        // 第二招：重启输入法
         String imePackage = ShizukuVirtualDisplayManager.restartImeService();
         if (imePackage == null) {
             mainHandler.post(() -> Toast.makeText(this, "重置失败：拿不到当前输入法", Toast.LENGTH_SHORT).show());
@@ -509,6 +525,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }
         boolean shown = false;
         for (int round = 0; round < 2 && !shown; round++) {
+            // 点击之外补一次无障碍 ACTION_CLICK（焦点不变时注入点击不触发 show，ACTION_CLICK 会）
+            if (round == 0) clickFocusedEditable(displayId);
             if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
             // 轮询确认弹出，最多等 3 秒（IME 冷启动 1~2 秒）；没有就再重放一轮
             for (int i = 0; i < 6; i++) {
@@ -527,6 +545,26 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             }
         }
         return shown;
+    }
+
+    /** 无障碍 ACTION_CLICK 点副屏输入框节点：已聚焦的输入框收到 click 会主动 showSoftInput。 */
+    private boolean clickFocusedEditable(int displayId) {
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null || !service.isEnabled()) return false;
+        try {
+            android.view.accessibility.AccessibilityNodeInfo node =
+                    findFocusedEditableNode(displayId, new StringBuilder());
+            if (node == null) return false;
+            boolean ok;
+            try {
+                ok = node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK);
+            } finally {
+                node.recycle();
+            }
+            return ok;
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     /**
