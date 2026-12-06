@@ -101,6 +101,12 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         findViewById(R.id.btnAutoLaunchApp).setOnClickListener(v -> pickAutoLaunchApp());
         updateAutoLaunchLabel();
 
+        // 息屏挂机开关：熄屏时前台服务持有唤醒锁，保副屏合成与任务执行
+        com.google.android.material.materialswitch.MaterialSwitch awakeSwitch = findViewById(R.id.switchKeepAwake);
+        awakeSwitch.setChecked(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_KEEP_AWAKE.get());
+        awakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
+                top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_KEEP_AWAKE.set(isChecked));
+
         findViewById(R.id.btnMulti).setOnClickListener(v -> pickAppForAll());
         findViewById(R.id.btnSavePreset).setOnClickListener(v -> savePreset());
         findViewById(R.id.btnApplyPreset).setOnClickListener(v -> applyPreset());
@@ -150,6 +156,12 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             MaterialTextView running = item.findViewById(R.id.txtRunning);
             boolean hasApp = session.packageName != null && !session.packageName.isEmpty();
             running.setText(hasApp ? "运行 " + session.packageName : "未运行应用");
+            // 卡片显示累计帧数：多屏时一眼看出哪块屏在出帧（挂机状态可视化）
+            Long frames = ShizukuVirtualDisplayManager.frameCounts().get(session.displayId);
+            if (frames != null) {
+                MaterialTextView framesView = item.findViewById(R.id.txtFrames);
+                if (framesView != null) framesView.setText("帧 " + frames);
+            }
 
             ImageView thumb = item.findViewById(R.id.imgThumb);
             android.widget.TextView noPreview = item.findViewById(R.id.txtNoPreview);

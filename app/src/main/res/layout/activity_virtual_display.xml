@@ -256,6 +256,15 @@
                             android:text="副屏启动器（建屏后自动打开指定应用）"
                             android:textSize="13sp" />
 
+                        <com.google.android.material.materialswitch.MaterialSwitch
+                            android:id="@+id/switchKeepAwake"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:checked="true"
+                            android:text="息屏挂机（主屏熄屏后副屏任务继续跑）"
+                            android:textSize="13sp" />
+
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnAutoLaunchApp"
                             style="?attr/materialButtonOutlinedStyle"

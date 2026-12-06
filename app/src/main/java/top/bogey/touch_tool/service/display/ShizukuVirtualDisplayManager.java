@@ -213,6 +213,17 @@ public class ShizukuVirtualDisplayManager {
     }
 
     /** 该副屏是否是当前任务目标屏 */
+    /** 各副屏累计帧数快照：卡片/通知/息屏挂机验证都用它。 */
+    public static java.util.Map<Integer, Long> frameCounts() {
+        java.util.Map<Integer, Long> map = new java.util.LinkedHashMap<>();
+        synchronized (SESSIONS) {
+            for (Session s : SESSIONS.values()) {
+                map.put(s.displayId, s.mirror == null ? 0L : s.mirror.getFrameCount());
+            }
+        }
+        return map;
+    }
+
     public static boolean isTaskTarget(int displayId) {
         return displayId > 0 && top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get() == displayId;
     }

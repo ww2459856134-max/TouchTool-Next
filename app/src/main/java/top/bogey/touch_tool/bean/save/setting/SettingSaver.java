@@ -95,6 +95,8 @@ public class SettingSaver {
     public final static SettingSave<Boolean> VD_AUTO_LAUNCH = new SettingSave<>("VD_AUTO_LAUNCH", false);
     /** 副屏启动器要自动打开的应用包名 */
     public final static SettingSave<String> VD_AUTO_LAUNCH_PKG = new SettingSave<>("VD_AUTO_LAUNCH_PKG", "");
+    /** 息屏挂机：主屏熄屏时持有唤醒锁保持副屏合成与任务执行（默认开） */
+    public final static SettingSave<Boolean> VD_KEEP_AWAKE = new SettingSave<>("VD_KEEP_AWAKE", true);
     public final static SettingSave<Float> BLUEPRINT_LAST_SCALE = new SettingSave<>("BLUEPRINT_LAST_SCALE", 0.75f);
     /// 蓝图最后打开的分组
     public final static SettingSave<String> BLUEPRINT_LAST_GROUP = new SettingSave<>("BLUEPRINT_LAST_GROUP", "");

@@ -73,6 +73,15 @@
                     android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
                     android:textColor="?attr/colorPrimary" />
 
+                <com.google.android.material.textview.MaterialTextView
+                    android:id="@+id/txtFrames"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="帧 0"
+                    android:textAppearance="@style/TextAppearance.Material3.LabelMedium"
+                    android:textColor="?attr/colorOnSurfaceVariant" />
+
             </LinearLayout>
 
         </LinearLayout>
