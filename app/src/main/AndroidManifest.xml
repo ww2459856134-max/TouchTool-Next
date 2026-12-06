@@ -99,13 +99,6 @@
             android:exported="false"
             android:label="虚拟副屏" />
 
-        <activity
-            android:name=".ui.display.VirtualImeActivity"
-            android:excludeFromRecents="true"
-            android:exported="true"
-            android:label="副屏打字板"
-            android:theme="@style/Theme.TouchTool.VDTranslucent"
-            android:windowSoftInputMode="stateVisible" />
 
         <activity
             android:name=".ui.MainActivity"

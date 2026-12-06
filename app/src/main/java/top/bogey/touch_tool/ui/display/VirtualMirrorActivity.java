@@ -122,8 +122,6 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         findViewById(R.id.btnBack).setOnClickListener(v -> pressKey(4)); // KEYCODE_BACK
         findViewById(R.id.btnHome).setOnClickListener(v -> pressKey(3)); // KEYCODE_HOME
         findViewById(R.id.btnRecents).setOnClickListener(v -> pressKey(187)); // KEYCODE_APP_SWITCH
-        // K4 副屏打字板：自家透明 Activity 显示在副屏，焦点在它身上时原生 IME 直接弹在副屏
-        findViewById(R.id.btnBoard).setOnClickListener(v -> openTypingBoard());
         // 监听输入法可见性：弹键盘修复后用它在主屏侧判断是否弹出来了
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
@@ -525,16 +523,6 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         return new int[]{
                 Math.round(Math.max(0f, Math.min(1f, fx)) * displayWidth),
                 Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight)};
-    }
-
-    /** 副屏打字板：shell am start --display 把透明输入 Activity 开到副屏（可靠通道）。 */
-    private void openTypingBoard() {
-        int id = attachedDisplayId;
-        if (id <= 0) return;
-        new Thread(() -> ShizukuVirtualDisplayManager.run(
-                "am start --display " + id + " -n " + getPackageName()
-                        + "/.ui.display.VirtualImeActivity --ei displayId " + id), "vd-ime").start();
-        Toast.makeText(this, "打字板已发到副屏 #" + id, Toast.LENGTH_SHORT).show();
     }
 
     /** 向副屏注入按键（返回/主页/多任务等），复用触摸注入线程。 */

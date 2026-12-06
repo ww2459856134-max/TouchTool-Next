@@ -40,14 +40,4 @@
         <item name="colorPrimaryLight">?attr/colorPrimaryInverse</item>
     </style>
 
-    <!-- 副屏打字板：透明背景，AppCompatActivity 必须用 AppCompat 系主题 -->
-    <style name="Theme.TouchTool.VDTranslucent" parent="Theme.TouchTool">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:windowAnimationStyle">@null</item>
-    </style>
-
 </resources>
