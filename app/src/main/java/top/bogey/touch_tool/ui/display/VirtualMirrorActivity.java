@@ -46,6 +46,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean directRender = false;
     /** 直渲使用的 SurfaceTexture Surface：切回 ImageReader 时要重新切回来 */
     private Surface previewSurface;
+    /** 直渲的 SurfaceTexture：建屏完成后要按真实分辨率重设 buffer（available 可能早于建屏） */
+    private SurfaceTexture previewTexture;
     private final android.graphics.Matrix touchMatrix = new android.graphics.Matrix();
     private final float[] touchPoint = new float[2];
     private MaterialTextView statusView;
@@ -230,6 +232,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
                 startImeWatch();
                 updateStatusText();
+                // 会话已附着、displayWidth 已是真实分辨率：同步直渲 buffer 并切直渲
+                // （TextureView 的 available 可能早于本调用，buffer 当时按默认值设置）
+                mainHandler.post(() -> {
+                    setupPreviewBuffer();
+                    if (previewSurface != null && imageView.isAvailable()) switchToPreview();
+                });
                 // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
                 android.graphics.Bitmap cached = session.getLastFrame();
                 if (cached != null && !directRender) {
@@ -254,6 +262,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 // 不再自动拉起应用：ActivityOptions 被 ROM 忽略时会把应用开到主屏，
                 // 表现为“一打开就跳到设置页”。改为提示用户从管理页启动应用。
                 startImeWatch();
+                // 建屏完成：把直渲 buffer 按真实分辨率重设并切直渲
+                // （TextureView available 早于建屏，此前 buffer 尺寸是错的）
+                mainHandler.post(() -> {
+                    setupPreviewBuffer();
+                    if (previewSurface != null && imageView.isAvailable()) switchToPreview();
+                });
             } catch (Throwable throwable) {
                 mainHandler.post(() -> statusView.setText("失败：" + throwable.getMessage()));
             }
@@ -308,16 +322,19 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private final TextureView.SurfaceTextureListener directRenderListener = new TextureView.SurfaceTextureListener() {
         @Override
         public void onSurfaceTextureAvailable(@androidx.annotation.NonNull SurfaceTexture st, int width, int height) {
+            previewTexture = st;
+            // 此时 attachedDisplayId 可能还没就绪（新建屏在后台线程），buffer 尺寸先按当前
+            // displayWidth 设置，附着/建屏完成后 setupPreviewBuffer 会按真实分辨率再同步一次
+            previewTexture.setDefaultBufferSize(displayWidth, displayHeight);
             applyFitTransform(width, height);
-            st.setDefaultBufferSize(displayWidth, displayHeight);
             previewSurface = new Surface(st);
             switchToPreview();
         }
 
         @Override
         public void onSurfaceTextureSizeChanged(@androidx.annotation.NonNull SurfaceTexture st, int width, int height) {
+            previewTexture.setDefaultBufferSize(displayWidth, displayHeight);
             applyFitTransform(width, height);
-            st.setDefaultBufferSize(displayWidth, displayHeight);
         }
 
         @Override
@@ -325,6 +342,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             // 页面销毁/视图隐藏时把输出切回 ImageReader，保证帧缓存（任务截图）继续更新
             switchBackToReader();
             previewSurface = null;
+            previewTexture = null;
             return true;
         }
 
@@ -333,6 +351,17 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             onDirectFrame();
         }
     };
+
+    /** 按真实副屏分辨率设置直渲 buffer 与 fitCenter 变换（建屏/附着后调用）。 */
+    private void setupPreviewBuffer() {
+        if (previewTexture == null || displayWidth <= 0) return;
+        previewTexture.setDefaultBufferSize(displayWidth, displayHeight);
+        applyFitTransform(imageView.getWidth(), imageView.getHeight());
+        if (imageView.getWidth() == 0) {
+            // 布局还没完成：等 layout 结束后用真实尺寸重算变换
+            imageView.post(() -> applyFitTransform(imageView.getWidth(), imageView.getHeight()));
+        }
+    }
 
     /** TextureView 铺满容器，用变换矩阵实现 fitCenter，避免副屏比例不同时画面变形。 */
     private void applyFitTransform(int viewWidth, int viewHeight) {
