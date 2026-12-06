@@ -54,6 +54,9 @@ public class TouchPathFloatView extends AppCompatImageView implements FloatInter
     }
 
     public static void showGesture(List<PathPart> pathParts, float timeScale) {
+        // 任务目标屏是虚拟副屏时坐标对主屏无意义，画在主屏上只会误导
+        // （看起来像点了主屏，实际手势注入到了副屏），直接跳过
+        if (top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get() > 0) return;
         boolean showTouch = SettingSaver.TASK_GESTURE_TRACE.get();
         if (!showTouch) return;
 

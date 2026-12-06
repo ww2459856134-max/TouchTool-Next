@@ -921,6 +921,16 @@ public class MainAccessibilityService extends AccessibilityService {
             return;
         }
 
+        // 目标屏失效快速失败：虚拟屏每次重建 displayId 都会变，
+        // 旧的目标屏注入手势会静默失败或落到主屏，明确报错让用户重指定
+        int gestureDisplay = SettingSaver.TARGET_DISPLAY_ID.get();
+        if (gestureDisplay > 0 && ShizukuVirtualDisplayManager.getSession(gestureDisplay) == null) {
+            AppLog.add("点击", "目标副屏已失效", "displayId=" + gestureDisplay
+                    + " 的虚拟屏不存在（可能已关闭或重建），请在虚拟屏管理页重新指定目标屏");
+            if (callback != null) callback.onResult(false);
+            return;
+        }
+
         GestureDescription.Builder builder = new GestureDescription.Builder();
         for (GestureDescription.StrokeDescription strokeDescription : strokeDescriptions) {
             builder.addStroke(strokeDescription);

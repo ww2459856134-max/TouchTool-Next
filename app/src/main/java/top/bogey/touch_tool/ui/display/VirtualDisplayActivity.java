@@ -122,6 +122,7 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             txtCapabilityDetail.setText("在 shell 权限下建独立虚拟屏，带实时画面，可直接在预览里点按。");
             List<ShizukuVirtualDisplayManager.Session> list = sessions == null ? new ArrayList<>() : sessions;
             render(list);
+            checkTargetAlive(list);
             VirtualDisplayNotifier.update(this, list);
             if (!list.isEmpty()) {
                 top.bogey.touch_tool.service.display.VirtualScreenService.ensureRunning(getApplicationContext());
@@ -222,8 +223,22 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         }, () -> ShizukuVirtualDisplayManager.createDisplay(preset));
     }
 
-    /** 副屏启动器：开关打开且选了应用时，建屏完成后自动把应用拉到副屏。 */
-    private void maybeAutoLaunch(int displayId) {
+    /** 虚拟屏重建后 displayId 会变，旧任务目标会静默失败——进页面时检测并提醒。 */
+    private int lastInvalidTargetToast = -1;
+
+    private void checkTargetAlive(List<ShizukuVirtualDisplayManager.Session> sessions) {
+        int target = top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get();
+        if (target <= 0) return;
+        for (ShizukuVirtualDisplayManager.Session session : sessions) {
+            if (session.displayId == target) return;
+        }
+        if (lastInvalidTargetToast == target) return;
+        lastInvalidTargetToast = target;
+        toast("原任务目标副屏 #" + target + " 已不存在（虚拟屏重建后编号会变），"
+                + "请点击对应副屏的「识别到此屏」重新指定，否则任务点击会失败");
+    }
+
+    /** 副屏启动器：开关打开且选了应用时，建屏完成后自动把应用拉到副屏。 */    private void maybeAutoLaunch(int displayId) {
         if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH.get()) return;
         String pkg = top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_AUTO_LAUNCH_PKG.get();
         if (pkg.isEmpty()) return;
