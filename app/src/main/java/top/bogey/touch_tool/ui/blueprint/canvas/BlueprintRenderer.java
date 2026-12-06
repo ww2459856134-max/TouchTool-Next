@@ -8,6 +8,7 @@ import android.graphics.CornerPathEffect;
 import android.graphics.DashPathEffect;
 import android.graphics.LightingColorFilter;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathEffect;
@@ -127,11 +128,29 @@ public final class BlueprintRenderer {
     final BlueprintTileCache tileCache;
     final BoxF tileContentBounds;
     final RectF tileDstRectF;
+    /** 跨桶复用时 bucket1 瓦片的四分之一源矩形 */
+    final Rect crossSrcRect;
     final Path touchMiniPath;
     final BoxF viewportWorld;
     final ArrayList<CardNode> visibleCards;
     final ArrayList<EdgeRecord> visibleEdges;
     final BlueprintTilePolicy.TileRange visibleTileRange;
+    /** 跨桶预热用的临时瓦片范围 */
+    final BlueprintTilePolicy.TileRange prewarmRange;
+    /** 捏合缩放手势帧快照：手势开始渲染一帧整屏位图，期间只做位图变换，满帧流畅 */
+    Bitmap gestureSnapshot;
+    float snapshotScale = 1.0f;
+    float snapshotTx;
+    float snapshotTy;
+    final android.graphics.Matrix snapshotMatrix = new android.graphics.Matrix();
+    final Paint snapshotBitmapPaint = new Paint(2);
+    boolean snapshotCaptureBusy;
+    /** 当前瓦片金字塔活动桶（0=0.36 中距，1=0.18 远距） */
+    public int activeTileBucket = 0;
+    /** 手势期简化是否生效（供可见卡片数量二次判定） */
+    private boolean gestureSimplifyActive = false;
+    /** 可见卡片不超过此数时，手势期间也保持 LOD0 全细节 */
+    private static final int GESTURE_LOD0_MAX_CARDS = 100;
 
     /* JADX INFO: compiled from: BlueprintRenderer.kt */
     @Metadata(k = 3, mv = {2, 0, 0}, xi = 0)
@@ -314,11 +333,13 @@ public final class BlueprintRenderer {
         this.tileBakeCards = new ArrayList<>(64);
         this.tileBakeNetCards = new ArrayList<>(64);
         this.tileDstRectF = new RectF();
+        this.crossSrcRect = new Rect();
         this.dynamicCardIds = new HashSet<>(16);
         this.dynamicRegularIds = new HashSet<>(16);
         this.dynamicRenderList = new ArrayList<>(16);
         this.staticEdgeExcludedIds = new HashSet<>(16);
         this.visibleTileRange = new BlueprintTilePolicy.TileRange(0, 0, 0, 0, 15, null);
+        this.prewarmRange = new BlueprintTilePolicy.TileRange(0, 0, 0, 0, 15, null);
         this.patchDirtyWorldTmp = new BoxF(0.0f, 0.0f, 0.0f, 0.0f, 15, null);
         this.readyTileCoords = new int[128];
         this.readyTileBitmaps = new ArrayList<>(64);
@@ -520,6 +541,49 @@ public final class BlueprintRenderer {
         if (viewW <= 0.0f || viewH <= 0.0f) {
             return;
         }
+        // === 手势帧快照：捏合缩放期间用整屏位图按相机差值变换贴出 ===
+        // 手势开始时离屏渲染一帧（内容全细节），之后每帧只做一次 drawBitmap，
+        // 彻底消除缩放过程中的全量重绘卡顿；放大过多时重拍快照保清晰度
+        if (isScaling && !isFlinging && !this.snapshotCaptureBusy) {
+            if (this.gestureSnapshot == null || this.gestureSnapshot.isRecycled()) {
+                this.snapshotCaptureBusy = true;
+                try {
+                    int bw = (int) viewW;
+                    int bh = (int) viewH;
+                    if (bw > 0 && bh > 0) {
+                        Bitmap snapBmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                        draw(new Canvas(snapBmp), viewW, viewH, scene, camera, gesture, forceLod0, isScaling, isFlinging);
+                        this.gestureSnapshot = snapBmp;
+                        this.snapshotScale = camera.scale;
+                        this.snapshotTx = camera.tx;
+                        this.snapshotTy = camera.ty;
+                    }
+                } finally {
+                    this.snapshotCaptureBusy = false;
+                }
+                if (this.gestureSnapshot != null) {
+                    canvas.drawBitmap(this.gestureSnapshot, 0.0f, 0.0f, (Paint) null);
+                    return;
+                }
+            } else {
+                float k = camera.scale / this.snapshotScale;
+                if (k > 1.6f || k < 0.5f) {
+                    // 变焦幅度过大：丢弃旧快照重拍，避免放大后明显发糊
+                    this.gestureSnapshot = null;
+                    draw(canvas, viewW, viewH, scene, camera, gesture, forceLod0, isScaling, isFlinging);
+                    return;
+                }
+                // 快照像素 x 对应世界坐标 (x - t0x)/s0，目标屏幕 s*p + t：
+                // x' = k*x + (tx - k*t0x)
+                this.snapshotMatrix.reset();
+                this.snapshotMatrix.postScale(k, k);
+                this.snapshotMatrix.postTranslate(camera.tx - k * this.snapshotTx, camera.ty - k * this.snapshotTy);
+                canvas.drawBitmap(this.gestureSnapshot, this.snapshotMatrix, this.snapshotBitmapPaint);
+                return;
+            }
+        } else if (!isScaling && this.gestureSnapshot != null) {
+            this.gestureSnapshot = null;
+        }
         this.hasUncachedVisibleCards = false;
         this.hasPendingVisibleTiles = false;
         this.frameStats.resetFrame();
@@ -574,7 +638,10 @@ public final class BlueprintRenderer {
             scene.getEdgeCache().updateDraggingEdges(scene, f6, this.draggingCardIds, f, f3);
         }
         this.frameStats.edgeFlushNs = System.nanoTime() - jNanoTime2;
-        int iResolveLod = Camera2D.INSTANCE.resolveLod(camera.scale, forceLod0);
+        // 用户偏好：任何情况下不简化。LOD 恒为 0（全细节），
+        // 远视角清晰度由瓦片缓存保障，常规路径不再按缩放降级为 LOD1
+        this.gestureSimplifyActive = false;
+        int iResolveLod = 0;
         this.frameStats.lod = iResolveLod;
         this.dynamicCardIds.clear();
         if (!this.draggingCardIds.isEmpty()) {
@@ -637,6 +704,12 @@ public final class BlueprintRenderer {
             CollectionsKt.sortWith(this.visibleCards, new BlueprintRenderer$$ExternalSyntheticLambda5(new BlueprintRenderer$$ExternalSyntheticLambda4()));
         }
         this.renderCache.ensureCapacityForVisibleCount(this.visibleCards.size());
+        // 手势期简化仅在可见卡片较多时生效：卡片不多就升回 LOD0 全细节，
+        // 避免捏合缩放在 0.3~0.5 区间"糊一下"（瓦片未就绪时走常规路径的场景）
+        if (i3 != 0 && this.gestureSimplifyActive && this.visibleCards.size() <= GESTURE_LOD0_MAX_CARDS) {
+            i3 = 0;
+            this.frameStats.lod = 0;
+        }
         this.frameStats.cardsQueryNs = System.nanoTime() - jNanoTime4;
         boolean z2 = this.renderCache.isSupported(canvas) && !this.perfConfig.disableRenderNode;
         long jNanoTime5 = System.nanoTime();
@@ -884,9 +957,11 @@ public final class BlueprintRenderer {
             }
         }
         this.tileCache.syncExcludedCards(this.dynamicRegularIds, scene, f2);
-        int i10 = 0;
+        // 按当前缩放解析活动桶（带滞回），全帧统一使用
+        int i10 = BlueprintTilePolicy.INSTANCE.resolveBucket(camera.scale);
+        this.activeTileBucket = i10;
         if (!scene.regularNodes.isEmpty() && fillRegularContentBounds(scene, f2, this.tileContentBounds)) {
-            BlueprintTilePolicy.INSTANCE.computeClippedTileRange(this.viewportWorld, this.tileContentBounds, 0, this.visibleTileRange);
+            BlueprintTilePolicy.INSTANCE.computeClippedTileRange(this.viewportWorld, this.tileContentBounds, i10, this.visibleTileRange);
             i = 0;
         } else {
             i = 0;
@@ -906,70 +981,44 @@ public final class BlueprintRenderer {
         if (i11 <= i12) {
             int i13 = i;
             int i14 = i13;
-            while (true) {
-                int i15 = this.visibleTileRange.minTx;
-                int i16 = this.visibleTileRange.maxTx;
-                if (i15 <= i16) {
-                    while (true) {
-                        Bitmap freshTile = this.tileCache.getFreshTile(i10, i15, i11);
-                        if (freshTile != null) {
-                            appendReadyTile(i15, i11, freshTile);
-                        } else {
-                            if (!this.tileCache.isKnownEmpty(i10, i15, i11)) {
-                                int i17 = i13 * 2;
-                                int i18 = i17 + 1;
-                                int[] iArr = this.pendingBakeCoords;
-                                if (i18 >= iArr.length) {
-                                    int[] iArrCopyOf = Arrays.copyOf(iArr, iArr.length * 2);
-                                    Intrinsics.checkNotNullExpressionValue(iArrCopyOf, str6);
-                                    this.pendingBakeCoords = iArrCopyOf;
-                                    float[] fArr = this.pendingBakeDistSq;
-                                    float[] fArrCopyOf = Arrays.copyOf(fArr, fArr.length * 2);
-                                    Intrinsics.checkNotNullExpressionValue(fArrCopyOf, str6);
-                                    this.pendingBakeDistSq = fArrCopyOf;
-                                }
-                                BlueprintTilePolicy.INSTANCE.fillTileWorldRect(0, i15, i11, this.tileBakeWorld);
-                                float centerX2 = this.tileBakeWorld.getCenterX() - centerX;
-                                float centerY2 = this.tileBakeWorld.getCenterY() - centerY;
-                                int[] iArr2 = this.pendingBakeCoords;
-                                iArr2[i17] = i15;
-                                iArr2[i18] = i11;
-                                this.pendingBakeDistSq[i13] = (centerX2 * centerX2) + (centerY2 * centerY2);
-                                i13++;
-                            }
-                            if (i15 != i16) {
-                                break;
-                            }
-                            i15++;
-                            str2 = str2;
-                            str4 = str4;
-                            str6 = str6;
-                            i10 = 0;
+            // 修复：移植版此双重循环的列推进条件被反编译弄反（非最后一列即 break），
+            // 导致每行只有第一列瓦片被检查/烘焙/绘制，其余列的卡片整块消失。
+            // 这里重写为标准的行列完整遍历。
+            for (int ty = i11; ty <= i12; ty++) {
+                for (int tx = this.visibleTileRange.minTx; tx <= this.visibleTileRange.maxTx; tx++) {
+                    Bitmap freshTile = this.tileCache.getFreshTile(i10, tx, ty);
+                    if (freshTile != null) {
+                        appendReadyTile(tx, ty, freshTile);
+                    } else if (!this.tileCache.isKnownEmpty(i10, tx, ty)) {
+                        // 跨桶复用：另一桶有现成瓦片时直接缩放贴图覆盖（仅用 fresh，
+                        // 内容保证最新），不再入队烘焙，缩放过渡期避免全量重绘卡顿
+                        if (tryDrawCrossBucketTile(canvas2, i10, tx, ty)) {
+                            i14++;
+                            continue;
                         }
-                        i14++;
-                        if (i15 != i16) {
-                            break;
+                        int i17 = i13 * 2;
+                        int i18 = i17 + 1;
+                        int[] iArr = this.pendingBakeCoords;
+                        if (i18 >= iArr.length) {
+                            int[] iArrCopyOf = Arrays.copyOf(iArr, iArr.length * 2);
+                            Intrinsics.checkNotNullExpressionValue(iArrCopyOf, str6);
+                            this.pendingBakeCoords = iArrCopyOf;
+                            float[] fArr = this.pendingBakeDistSq;
+                            float[] fArrCopyOf = Arrays.copyOf(fArr, fArr.length * 2);
+                            Intrinsics.checkNotNullExpressionValue(fArrCopyOf, str6);
+                            this.pendingBakeDistSq = fArrCopyOf;
                         }
-                        i15++;
-                        str2 = str2;
-                        str4 = str4;
-                        str6 = str6;
-                        i10 = 0;
+                        BlueprintTilePolicy.INSTANCE.fillTileWorldRect(i10, tx, ty, this.tileBakeWorld);
+                        float centerX2 = this.tileBakeWorld.getCenterX() - centerX;
+                        float centerY2 = this.tileBakeWorld.getCenterY() - centerY;
+                        int[] iArr2 = this.pendingBakeCoords;
+                        iArr2[i17] = tx;
+                        iArr2[i18] = ty;
+                        this.pendingBakeDistSq[i13] = (centerX2 * centerX2) + (centerY2 * centerY2);
+                        i13++;
                     }
-                } else {
-                    str6 = str6;
-                    str4 = str4;
-                    str2 = str2;
+                    i14++;
                 }
-                if (i11 == i12) {
-                    break;
-                }
-                i11++;
-                str = str;
-                str2 = str2;
-                str4 = str4;
-                str6 = str6;
-                i10 = 0;
             }
             i2 = i13;
             i3 = i14;
@@ -1029,10 +1078,13 @@ public final class BlueprintRenderer {
                 int i34 = iArr6[i33];
                 int i35 = iArr6[i33 + 1];
                 boolean z = (isScaling || isFlinging || i29 != 0) ? false : true;
-                if (!isScaling && i29 < i8 && (z || System.nanoTime() - jNanoTime3 < BlueprintTilePolicy.BAKE_BUDGET_NS)) {
+                // 缩放期间也允许烤 1 张：瓦片在缩放过程中持续补齐，
+                // 配合跨桶复用把过渡期全量重绘的范围压到最小
+                int bakeLimit = isScaling ? 1 : i8;
+                if (i29 < bakeLimit && (z || System.nanoTime() - jNanoTime3 < BlueprintTilePolicy.BAKE_BUDGET_NS)) {
                     String str7 = str6;
                     int i36 = i29;
-                    Bitmap bitmapBakeTileAt = bakeTileAt(0, i34, i35, scene, gridSize);
+                    Bitmap bitmapBakeTileAt = bakeTileAt(i10, i34, i35, scene, gridSize);
                     if (bitmapBakeTileAt == null || bitmapBakeTileAt.isRecycled()) {
                         i29 = i36;
                     } else {
@@ -1047,7 +1099,7 @@ public final class BlueprintRenderer {
                     if (!isScaling) {
                         this.hasPendingVisibleTiles = true;
                     }
-                    Bitmap staleTile = this.tileCache.getStaleTile(0, i34, i35);
+                    Bitmap staleTile = this.tileCache.getStaleTile(i10, i34, i35);
                     if (staleTile != null) {
                         appendReadyTile(i34, i35, staleTile);
                         Unit unit2 = Unit.INSTANCE;
@@ -1089,14 +1141,39 @@ public final class BlueprintRenderer {
             i6 = 0;
             i7 = 0;
         }
-        if (i7 > i4) {
+        // 空白帧兜底：本帧既没有现成瓦片可贴、也没有冷瓦片直绘，但确实存在待烘焙的
+        // 非空瓦片时，属于异常状态，强制走全量绘制，保证画面永远不会因瓦片失效而空白
+        // 跨桶预热：当前桶无待烘焙瓦片且不在缩放时，为另一桶烤 1 张视口内瓦片，
+        // 让跨桶切换时几乎总有现成瓦片可复用，避免过渡期全量重绘
+        if (i2 == 0 && !isScaling && this.tileCache.getRemainingBitmapCapacity() > 0) {
+            int otherBucket = i10 == 0 ? 1 : 0;
+            BlueprintTilePolicy.INSTANCE.computeClippedTileRange(this.viewportWorld, this.tileContentBounds, otherBucket, this.prewarmRange);
+            if (!this.prewarmRange.isEmpty()) {
+                boolean baked = false;
+                for (int pty = this.prewarmRange.minTy; pty <= this.prewarmRange.maxTy && !baked; pty++) {
+                    for (int ptx = this.prewarmRange.minTx; ptx <= this.prewarmRange.maxTx; ptx++) {
+                        if (this.tileCache.getFreshTile(otherBucket, ptx, pty) == null && !this.tileCache.isKnownEmpty(otherBucket, ptx, pty)) {
+                            bakeTileAt(otherBucket, ptx, pty, scene, gridSize);
+                            baked = true;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if (i7 > i4 || (i2 > 0 && i7 == 0 && this.readyTileBitmaps.isEmpty() && !isScaling)) {
             drawUnclippedStaticRegularFallback(canvas2, scene, f2);
         } else {
+            // 存在未就绪瓦片时先全量兜底再叠瓦片：缩放进入未烘焙区域时
+            // 卡片先以真实内容显示，瓦片烤好后无缝覆盖，不再"消失后跳回"
+            if (i2 > 0) {
+                drawUnclippedStaticRegularFallback(canvas2, scene, f2);
+            }
             int size2 = this.readyTileBitmaps.size();
             for (int i40 = 0; i40 < size2; i40++) {
                 int[] iArr9 = this.readyTileCoords;
                 int i41 = i40 * 2;
-                BlueprintTilePolicy.INSTANCE.fillTileWorldRect(0, iArr9[i41], iArr9[i41 + r15], this.tileBakeWorld);
+                BlueprintTilePolicy.INSTANCE.fillTileWorldRect(i10, iArr9[i41], iArr9[i41 + r15], this.tileBakeWorld);
                 this.tileDstRectF.set(this.tileBakeWorld.left, this.tileBakeWorld.top, this.tileBakeWorld.right, this.tileBakeWorld.bottom);
                 canvas2.drawBitmap(this.readyTileBitmaps.get(i40), this.tileCache.tileSrcRect, this.tileDstRectF, this.palette.tileBitmapPaint);
             }
@@ -1111,7 +1188,9 @@ public final class BlueprintRenderer {
         this.frameStats.tileHits = i3;
         this.frameStats.tileBakes = i5;
         this.frameStats.tileFallbacks = i6;
-        this.tileCache.pruneSettledCards(0, scene, this.viewportWorld);
+        this.frameStats.tileCold = i7;
+        // 落定判定用当前活动桶：硬编码 bucket0 会让远桶时落定状态错乱
+        this.tileCache.pruneSettledCards(this.activeTileBucket, scene, this.viewportWorld);
         Set<String> settlingCardIds = this.tileCache.getSettlingCardIds();
         Set<String> set = settlingCardIds;
         if (!set.isEmpty() && !isScaling) {
@@ -1271,7 +1350,7 @@ public final class BlueprintRenderer {
         if (scene.regularNodes.isEmpty() || !fillRegularContentBounds(scene, gridSize, this.tileContentBounds)) {
             return true;
         }
-        BlueprintTilePolicy.INSTANCE.computeClippedTileRange(this.viewportWorld, this.tileContentBounds, 0, this.visibleTileRange);
+        BlueprintTilePolicy.INSTANCE.computeClippedTileRange(this.viewportWorld, this.tileContentBounds, this.activeTileBucket, this.visibleTileRange);
         if (this.visibleTileRange.isEmpty()) {
             return true;
         }
@@ -1285,10 +1364,10 @@ public final class BlueprintRenderer {
                 int i8 = this.visibleTileRange.maxTx;
                 if (i7 <= i8) {
                     while (true) {
-                        if (this.tileCache.getFreshTile(0, i7, i3) != null || this.tileCache.isKnownEmpty(0, i7, i3) || this.tileCache.getStaleTile(0, i7, i3) != null) {
+                        if (this.tileCache.getFreshTile(this.activeTileBucket, i7, i3) != null || this.tileCache.isKnownEmpty(this.activeTileBucket, i7, i3) || this.tileCache.getStaleTile(this.activeTileBucket, i7, i3) != null) {
                             i5++;
-                        } else if (isTileRegionEmptyOfRegularCards(0, i7, i3, scene, gridSize)) {
-                            this.tileCache.markEmpty(0, i7, i3);
+                        } else if (isTileRegionEmptyOfRegularCards(this.activeTileBucket, i7, i3, scene, gridSize)) {
+                            this.tileCache.markEmpty(this.activeTileBucket, i7, i3);
                             i5++;
                         } else {
                             i6++;
@@ -1336,6 +1415,12 @@ public final class BlueprintRenderer {
                 break;
             }
             i++;
+        }
+        // 只有查询确实返回了候选卡片、且都不相交时才允许标记空瓦片；
+        // 空间索引偶发滞后返回空列表时宁可多烘焙一次，也不能把有卡片的瓦片标成空
+        if (size == 0) {
+            this.tileBakeCards.clear();
+            return false;
         }
         this.tileBakeCards.clear();
         if (!z) {
@@ -1504,6 +1589,48 @@ public final class BlueprintRenderer {
         blueprintRenderer.drawStaticRegularCardsAndFlags(tileCanvas, blueprintRenderer.tileBakeQueryWorld, blueprintScene, f2, blueprintRenderer.tileBakeCards, blueprintRenderer.tileBakeNetCards, booleanRef.element, false, false);
         tileCanvas.restore();
         return Unit.INSTANCE;
+    }
+
+    /** 跨桶复用：当前桶瓦片未就绪时，用另一桶的 fresh 瓦片缩放贴图覆盖该瓦片区域，成功返回 true */
+    private boolean tryDrawCrossBucketTile(Canvas canvas, int bucket, int tx, int ty) {
+        if (bucket == 0) {
+            // 用 bucket1 瓦片的对应四分之一覆盖 bucket0 瓦片（内容放大略糊，但细节完整且最新）
+            Bitmap t = this.tileCache.getFreshTile(1, tx >> 1, ty >> 1);
+            if (t == null || t.isRecycled()) {
+                return false;
+            }
+            BlueprintTilePolicy.INSTANCE.fillTileWorldRect(0, tx, ty, this.tileBakeWorld);
+            int sx = (tx & 1) * 256;
+            int sy = (ty & 1) * 256;
+            this.crossSrcRect.set(sx, sy, sx + 256, sy + 256);
+            this.tileDstRectF.set(this.tileBakeWorld.left, this.tileBakeWorld.top, this.tileBakeWorld.right, this.tileBakeWorld.bottom);
+            canvas.drawBitmap(t, this.crossSrcRect, this.tileDstRectF, this.palette.tileBitmapPaint);
+            return true;
+        }
+        // bucket1 瓦片区域由 4 张 bucket0 瓦片组成，需全部 fresh 才覆盖
+        for (int j = 0; j < 2; j++) {
+            for (int k = 0; k < 2; k++) {
+                Bitmap t = this.tileCache.getFreshTile(0, tx * 2 + k, ty * 2 + j);
+                if (t == null || t.isRecycled()) {
+                    return false;
+                }
+            }
+        }
+        BlueprintTilePolicy.INSTANCE.fillTileWorldRect(1, tx, ty, this.tileBakeWorld);
+        float halfW = (this.tileBakeWorld.right - this.tileBakeWorld.left) / 2f;
+        float halfH = (this.tileBakeWorld.bottom - this.tileBakeWorld.top) / 2f;
+        for (int j = 0; j < 2; j++) {
+            for (int k = 0; k < 2; k++) {
+                Bitmap t = this.tileCache.getFreshTile(0, tx * 2 + k, ty * 2 + j);
+                this.tileDstRectF.set(
+                        this.tileBakeWorld.left + k * halfW,
+                        this.tileBakeWorld.top + j * halfH,
+                        this.tileBakeWorld.left + (k + 1) * halfW,
+                        this.tileBakeWorld.top + (j + 1) * halfH);
+                canvas.drawBitmap(t, this.tileCache.tileSrcRect, this.tileDstRectF, this.palette.tileBitmapPaint);
+            }
+        }
+        return true;
     }
 
     final void drawSingleColdTileClipRect(Canvas canvas, int bucket, int tx, int ty, BlueprintScene scene, float gridSize) {

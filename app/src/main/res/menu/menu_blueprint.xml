@@ -38,6 +38,9 @@
         android:checkable="true"
         android:title="@string/blueprint_tile_cache" />
     <item
+        android:id="@+id/taskFlingGain"
+        android:title="惯性灵敏度：标准" />
+    <item
         android:id="@+id/taskStressTest"
         android:title="压测：复制到 150 张卡" />
 

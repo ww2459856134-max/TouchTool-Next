@@ -32,7 +32,7 @@ public abstract class FullScreenPicker<T> extends BasePicker<T> {
 
     protected void onShow() {
         postDelayed(() -> {
-            screenInfo = new ScreenInfo(service);
+            screenInfo = new ScreenInfo(service, true);
             Bitmap bitmap = screenInfo.getScreenShot();
             if (bitmap != null) {
                 screenInfo.setScreenShot(DisplayUtil.safeClipBitmap(bitmap, location[0], location[1], getWidth(), getHeight()));

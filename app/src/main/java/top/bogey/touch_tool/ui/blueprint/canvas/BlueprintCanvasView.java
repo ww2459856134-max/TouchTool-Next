@@ -2190,14 +2190,29 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
         this.focusAnimator = null;
     }
 
+    /** 惯性滑动灵敏度：0=极轻(0.3x) 1=轻柔(0.5x) 2=标准(0.7x) 3=原生(1.0x)，把档位系数乘到 fling 初速度上 */
+    public final int applyFlingGain(float velocity) {
+        int gain = SettingSaver.BLUEPRINT_FLING_GAIN.get();
+        float factor;
+        if (gain <= 0) {
+            factor = 0.3f;
+        } else if (gain == 1) {
+            factor = 0.5f;
+        } else if (gain == 2) {
+            factor = 0.7f;
+        } else {
+            factor = 1.0f;
+        }
+        return MathKt.roundToInt(velocity * factor);
+    }
+
     /* JADX INFO: Access modifiers changed from: private */
     public final void stopFling() {
         if (this.isFlinging) {
             this.isFlinging = false;
             this.choreographer.removeFrameCallback(this.flingFrameCallback);
         }
-        this.overScroller.forceFinished(true);
-        boolean zIsEmpty = this.deferredAssetInvalidations.isEmpty();
+        this.overScroller.forceFinished(true);        boolean zIsEmpty = this.deferredAssetInvalidations.isEmpty();
         flushDeferredAssetInvalidations();
         if (zIsEmpty || !isAttachedToWindow()) {
             return;

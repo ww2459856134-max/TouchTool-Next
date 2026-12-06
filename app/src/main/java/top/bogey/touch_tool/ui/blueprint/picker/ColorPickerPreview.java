@@ -133,7 +133,7 @@ public class ColorPickerPreview extends BasePicker<PinColor.ColorInfo> {
             if (service != null && service.isEnabled()) {
                 FloatWindow.hide(tag);
                 postDelayed(() -> {
-                    Bitmap bitmap = service.tryGetScreenShot();
+                    Bitmap bitmap = service.tryGetScreenShotForEdit();
                     FloatWindow.show(tag);
                     if (bitmap != null) {
                         int offset = (int) binding.timeSlider.getValue();
@@ -172,7 +172,7 @@ public class ColorPickerPreview extends BasePicker<PinColor.ColorInfo> {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return;
 
-        Bitmap bitmap = service.tryGetScreenShot();
+        Bitmap bitmap = service.tryGetScreenShotForEdit();
         if (bitmap != null) {
             int offset = (int) binding.timeSlider.getValue();
             List<Rect> rectList = DisplayUtil.matchColor(bitmap, colorInfo.getColor(), null, offset);

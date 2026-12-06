@@ -101,7 +101,7 @@ public class AreaPickerPreview extends BasePicker<Rect> {
         binding.testButton.setOnClickListener(v -> {
             if (ocrAppIndex < models.size()) {
                 MainAccessibilityService service = MainApplication.getInstance().getService();
-                Bitmap bitmap = service.tryGetScreenShot();
+                Bitmap bitmap = service.tryGetScreenShotForEdit();
                 if (bitmap != null) {
                     Bitmap clipBitmap = DisplayUtil.safeClipBitmap(bitmap, area.left, area.top, area.width(), area.height());
                     if (models.size() > ocrAppIndex) {

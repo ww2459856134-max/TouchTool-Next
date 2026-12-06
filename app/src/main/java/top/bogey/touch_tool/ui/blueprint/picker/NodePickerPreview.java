@@ -80,7 +80,7 @@ public class NodePickerPreview extends BasePicker<String> {
     private void matchImage() {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return;
-        Bitmap bitmap = service.tryGetScreenShot();
+        Bitmap bitmap = service.tryGetScreenShotForEdit();
         if (bitmap != null) {
             NodeInfo nodeInfo = nodePath.findNode(NodeInfo.getWindows(), true);
             // 控件不存在或区域为空（宽高为零，如已移除的控件）时无法截取，清空预览

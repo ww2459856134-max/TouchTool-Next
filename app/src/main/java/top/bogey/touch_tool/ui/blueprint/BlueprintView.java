@@ -462,8 +462,9 @@ public class BlueprintView extends Fragment {
         }
         MenuItem menuItemFindItem4 = popupMenu.getMenu().findItem(R.id.taskTileCache);
         if (menuItemFindItem4 != null) {
-            // 瓦片模式暂时停用，菜单项一并隐藏
-            menuItemFindItem4.setVisible(false);
+            // 恢复瓦片缓存开关：与缩略图一致，仅在不支持增强特性的设备上隐藏
+            menuItemFindItem4.setVisible(this.canvas.supportsEnhancedFeatures());
+            menuItemFindItem4.setChecked(this.canvas.isTileCacheEnabled());
         }
         MenuItem menuItemRunBadge = popupMenu.getMenu().findItem(R.id.taskRunBadge);
         if (menuItemRunBadge != null) {
@@ -473,8 +474,23 @@ public class BlueprintView extends Fragment {
         if (menuItemFindItem5 != null) {
             menuItemFindItem5.setVisible(top.bogey.touch_tool.utils.DevDiag.enabled());
         }
+        MenuItem menuItemFlingGain = popupMenu.getMenu().findItem(R.id.taskFlingGain);
+        if (menuItemFlingGain != null) {
+            menuItemFlingGain.setTitle(flingGainMenuTitle());
+        }
         popupMenu.setOnMenuItemClickListener(new BlueprintView$$ExternalSyntheticLambda34(this));
         popupMenu.show();
+    }
+
+    private String flingGainName(int gain) {
+        if (gain <= 0) return "极轻";
+        if (gain == 1) return "轻柔";
+        if (gain == 2) return "标准";
+        return "原生";
+    }
+
+    private String flingGainMenuTitle() {
+        return "惯性灵敏度：" + flingGainName(SettingSaver.BLUEPRINT_FLING_GAIN.get());
     }
 
     /* JADX INFO: Access modifiers changed from: private */
@@ -528,6 +544,14 @@ public class BlueprintView extends Fragment {
             return true;
         }
         if (itemId != R.id.taskTileCache) {
+            if (itemId == R.id.taskFlingGain) {
+                // 惯性灵敏度四档循环：极轻(0.3x) → 轻柔(0.5x) → 标准(0.7x) → 原生(1.0x)
+                int next = (SettingSaver.BLUEPRINT_FLING_GAIN.get() + 1) % 4;
+                SettingSaver.BLUEPRINT_FLING_GAIN.set(Integer.valueOf(next));
+                menuItem.setTitle(flingGainMenuTitle());
+                android.widget.Toast.makeText(requireContext(), "惯性灵敏度：" + flingGainName(next), android.widget.Toast.LENGTH_SHORT).show();
+                return true;
+            }
             return false;
         }
         boolean z3 = !this.canvas.isTileCacheEnabled();

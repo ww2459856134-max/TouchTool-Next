@@ -42,8 +42,9 @@ configure<ApplicationExtension> {
 
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
-            resValue("string", "app_name", "点击助手Debug")
+            // 共存版：独立包名后缀与应用名，可与正式版/原 Debug 版并存安装
+            applicationIdSuffix = ".coop"
+            resValue("string", "app_name", "点击助手共存版")
         }
 
         release {

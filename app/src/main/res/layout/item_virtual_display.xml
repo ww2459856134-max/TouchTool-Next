@@ -113,6 +113,32 @@
                 android:text="预览" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnRestart"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:paddingHorizontal="2dp"
+                android:textSize="11sp"
+                android:text="重启" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnTarget"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:paddingHorizontal="2dp"
+                android:textSize="11sp"
+                android:text="识别到此屏" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnClose"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"

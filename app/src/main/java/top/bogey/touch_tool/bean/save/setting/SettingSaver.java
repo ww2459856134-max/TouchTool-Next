@@ -84,6 +84,10 @@ public class SettingSaver {
     public final static SettingSave<Boolean> BLUEPRINT_CANVAS_ENGINE = new SettingSave<>("BLUEPRINT_CANVAS_ENGINE", true);
     public final static SettingSave<Boolean> BLUEPRINT_SHOW_MINIMAP = new SettingSave<>("BLUEPRINT_SHOW_MINIMAP", true);
     public final static SettingSave<Boolean> BLUEPRINT_TILE_CACHE = new SettingSave<>("BLUEPRINT_TILE_CACHE", true);
+    /** 蓝图惯性滑动灵敏度档位：0=极轻(0.3x) 1=轻柔(0.5x) 2=标准(0.7x，默认) 3=原生(1.0x)。 */
+    public final static SettingSave<Integer> BLUEPRINT_FLING_GAIN = new SettingSave<>("BLUEPRINT_FLING_GAIN", 1);
+    /** 任务目标显示屏：0=主屏，>0=虚拟副屏 displayId（控件识别/点击/截图跟随此屏） */
+    public final static SettingSave<Integer> TARGET_DISPLAY_ID = new SettingSave<>("TARGET_DISPLAY_ID", 0);
     public final static SettingSave<Boolean> BLUEPRINT_RUN_BADGE = new SettingSave<>("BLUEPRINT_RUN_BADGE", true);
     /** 副屏用公开 display：注入能被 InputManager 接受（更顺），部分 ROM 会多出一个叠加窗口。 */
     public final static SettingSave<Boolean> VD_PUBLIC = new SettingSave<>("VD_PUBLIC", false);

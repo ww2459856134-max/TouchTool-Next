@@ -27,7 +27,7 @@ public final class BlueprintCanvasView$gestureDetector$1 extends GestureDetector
         }
         this.this$0.cancelIdlePrewarm();
         this.this$0.stopFling();
-        this.this$0.overScroller.fling(MathKt.roundToInt(this.this$0.getCamera().tx), MathKt.roundToInt(this.this$0.getCamera().ty), MathKt.roundToInt(velocityX), MathKt.roundToInt(velocityY), -1073741824, LockFreeTaskQueueCore.MAX_CAPACITY_MASK, -1073741824, LockFreeTaskQueueCore.MAX_CAPACITY_MASK);
+        this.this$0.overScroller.fling(MathKt.roundToInt(this.this$0.getCamera().tx), MathKt.roundToInt(this.this$0.getCamera().ty), this.this$0.applyFlingGain(velocityX), this.this$0.applyFlingGain(velocityY), -1073741824, LockFreeTaskQueueCore.MAX_CAPACITY_MASK, -1073741824, LockFreeTaskQueueCore.MAX_CAPACITY_MASK);
         if (!this.this$0.pendingAssetInvalidations.isEmpty()) {
             this.this$0.deferredAssetInvalidations.addAll(this.this$0.pendingAssetInvalidations);
             this.this$0.pendingAssetInvalidations.clear();

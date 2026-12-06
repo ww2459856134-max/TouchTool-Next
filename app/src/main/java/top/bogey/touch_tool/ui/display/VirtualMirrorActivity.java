@@ -128,6 +128,11 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 session.setMaxFps(90);
                 session.setFrameListener(frameListener);
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
+                // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
+                android.graphics.Bitmap cached = session.getLastFrame();
+                if (cached != null) {
+                    showFrame(cached);
+                }
                 return;
             }
         }

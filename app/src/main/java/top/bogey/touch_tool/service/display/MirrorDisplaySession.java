@@ -47,6 +47,9 @@ public class MirrorDisplaySession {
     private long lastFrameTs = 0L;
     private int frameCount = 0;
     private volatile FrameListener listener;
+
+    /** 最近一帧缓存：供虚拟屏截图（任务目标屏路由）按需取用；帧位图由 GC 回收 */
+    private volatile Bitmap lastFrameCache;
     /** 预览帧率上限，默认 12fps（ImageReader 路径每帧要拷一份 Bitmap）。 */
     private int maxFps = 30;
     /** 是否用 HardwareBuffer 零拷贝出帧（API 29+）。 */
@@ -86,6 +89,23 @@ public class MirrorDisplaySession {
 
     public int getFrameCount() {
         return frameCount;
+    }
+
+    private Bitmap copySnapshot(Bitmap src) {
+        try {
+            if (src == null || src.isRecycled()) return null;
+            return src.copy(Bitmap.Config.ARGB_8888, false);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** 取最近一帧的拷贝（软件位图），调用方可安全持有/绘制 */
+    public Bitmap getLastFrame() {
+        Bitmap b = lastFrameCache;
+        if (b == null || b.isRecycled()) return null;
+        Bitmap snapshot = copySnapshot(b);
+        return snapshot != null ? snapshot : b;
     }
 
     public long getLastFrameTs() {
@@ -183,18 +203,30 @@ public class MirrorDisplaySession {
                     image = reader.acquireLatestImage();
                     if (image == null || !running) return;
                     FrameListener current = listener;
-                    if (current == null) {
-                        // 没人看画面就直接丢弃，省掉 4MB 拷贝
+                    boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
+                    if (current == null && !target) {
+                        // 没人看且非任务目标屏才直接丢弃；目标屏即使没开预览也要
+                        // 持续缓存最近帧供图像识别/截图路由使用（此前在这里提前
+                        // 返回导致预览关闭时缓存不更新，副屏截图永远是空）
                         return;
                     }
                     long now = System.currentTimeMillis();
-                    int minInterval = 1000 / Math.max(1, maxFps);
+                    // 后台缓存（无监听者）时限 10fps，足够图像匹配使用
+                    int minInterval = 1000 / Math.max(1, current != null ? maxFps : 10);
                     if (now - lastFrameTs < minInterval) return;
                     Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
                     if (bitmap == null) return;
                     frameCount++;
                     lastFrameTs = now;
-                    current.onFrame(bitmap, now);
+                    // 目标屏时存一份独立软件拷贝（UI 路径会 recycle 原始帧位图，
+                    // 缓存必须与 UI 实例隔离）；无人观看且非目标屏时维持原有的省拷贝行为
+                    if (target) {
+                        Bitmap snapshot = copySnapshot(bitmap);
+                        if (snapshot != null) lastFrameCache = snapshot;
+                    }
+                    if (current != null) {
+                        current.onFrame(bitmap, now);
+                    }
                 } catch (Throwable throwable) {
                     if (listener != null) listener.onError(throwable.getMessage());
                 } finally {

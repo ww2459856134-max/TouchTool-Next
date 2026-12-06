@@ -134,6 +134,21 @@
                                 android:text="720P" />
 
                             <com.google.android.material.button.MaterialButton
+                                android:id="@+id/btnCreateNative"
+                                style="?attr/materialButtonOutlinedStyle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:insetTop="0dp"
+                                android:insetBottom="0dp"
+                                android:maxLines="1"
+                                android:paddingHorizontal="2dp"
+                                android:textSize="12sp"
+                                app:icon="@drawable/icon_add"
+                                app:iconSize="16dp"
+                                android:text="本机" />
+
+                            <com.google.android.material.button.MaterialButton
                                 android:id="@+id/btnMulti"
                                 style="?attr/materialButtonOutlinedStyle"
                                 android:layout_width="0dp"

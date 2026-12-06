@@ -40,6 +40,7 @@ public final class PerfWindowAggregator {
     boolean lastMinimapCacheHit;
     float lastScale;
     int lastTileBakes;
+    int lastTileCold;
     int lastTileFallbacks;
     int lastTileHits;
     boolean lastTileMode;
@@ -115,13 +116,14 @@ public final class PerfWindowAggregator {
                 this.lastTileMode = stats.tileMode;
                 this.lastTileHits = stats.tileHits;
                 this.lastTileBakes = stats.tileBakes;
+                this.lastTileCold = stats.tileCold;
                 this.lastTileFallbacks = stats.tileFallbacks;
                 this.lastScale = stats.scale;
                 this.lastGestureState = stats.gestureState;
                 if (nowMs - this.uiWindowStartMs >= this.windowMs) {
                     double dCoerceAtLeast = RangesKt.coerceAtLeast(this.uiFrameCount, 1);
                     try {
-                        String str = String.format(Locale.US, "UI frames=%d slow=%d totalAvg=%.2fms max=%.2fms | grid=%.2f flush=%.2f edges=%.2f query=%.2f cards=%.2f net=%.2f map=%.2f | visCards=%d/%d hit=%d cold=%d direct=%d visEdges=%d/%d mapHit=%s scale=%.2f lod=%d state=%s tile=%d(%d/%d/%d)", Arrays.copyOf(new Object[]{Integer.valueOf(this.uiFrameCount), Integer.valueOf(this.uiSlowCount), Double.valueOf((this.uiSumTotalNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf(this.uiMaxTotalNs / 1000000.0d), Double.valueOf((this.uiSumGridNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumEdgeFlushNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumEdgesNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumCardsQueryNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumCardsDrawNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumNetFlagsNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumMinimapNs / dCoerceAtLeast) / 1000000.0d), Integer.valueOf(this.lastVisibleCards), Integer.valueOf(this.lastTotalCards), Integer.valueOf(this.lastCacheHits), Integer.valueOf(this.lastColdRecords), Integer.valueOf(this.lastDirectDraws), Integer.valueOf(this.lastVisibleEdges), Integer.valueOf(this.lastTotalEdges), this.lastMinimapCacheHit ? "1" : "0", Float.valueOf(this.lastScale), Integer.valueOf(this.lastLod), this.lastGestureState, Integer.valueOf(this.lastTileMode ? 1 : 0), Integer.valueOf(this.lastTileHits), Integer.valueOf(this.lastTileBakes), Integer.valueOf(this.lastTileFallbacks)}, 26));
+                        String str = String.format(Locale.US, "UI frames=%d slow=%d totalAvg=%.2fms max=%.2fms | grid=%.2f flush=%.2f edges=%.2f query=%.2f cards=%.2f net=%.2f map=%.2f | visCards=%d/%d hit=%d cold=%d direct=%d visEdges=%d/%d mapHit=%s scale=%.2f lod=%d state=%s tile=%d(%d/%d/%d) cold=%d", Arrays.copyOf(new Object[]{Integer.valueOf(this.uiFrameCount), Integer.valueOf(this.uiSlowCount), Double.valueOf((this.uiSumTotalNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf(this.uiMaxTotalNs / 1000000.0d), Double.valueOf((this.uiSumGridNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumEdgeFlushNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumEdgesNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumCardsQueryNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumCardsDrawNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumNetFlagsNs / dCoerceAtLeast) / 1000000.0d), Double.valueOf((this.uiSumMinimapNs / dCoerceAtLeast) / 1000000.0d), Integer.valueOf(this.lastVisibleCards), Integer.valueOf(this.lastTotalCards), Integer.valueOf(this.lastCacheHits), Integer.valueOf(this.lastColdRecords), Integer.valueOf(this.lastDirectDraws), Integer.valueOf(this.lastVisibleEdges), Integer.valueOf(this.lastTotalEdges), this.lastMinimapCacheHit ? "1" : "0", Float.valueOf(this.lastScale), Integer.valueOf(this.lastLod), this.lastGestureState, Integer.valueOf(this.lastTileMode ? 1 : 0), Integer.valueOf(this.lastTileHits), Integer.valueOf(this.lastTileBakes), Integer.valueOf(this.lastTileFallbacks), Integer.valueOf(this.lastTileCold)}, 27));
                         Intrinsics.checkNotNullExpressionValue(str, "format(...)");
                         resetUiWindow(nowMs);
                         return str;

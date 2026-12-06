@@ -13,7 +13,8 @@ public final class Camera2D {
     /* JADX INFO: renamed from: Companion, reason: from kotlin metadata */
     public static final Companion INSTANCE = new Companion(null);
     public static final float DEFAULT_SCALE = 0.75f;
-    public static final float LOD0_MIN_SCALE = 0.08f;
+    // 远视角（缩放低于此值）改用 LOD1 简化绘制：小蓝图画文字也看不清，不如换流畅度
+    public static final float LOD0_MIN_SCALE = 0.30f;
     public static final float MAX_SCALE = 2.5f;
     public static final float MIN_SCALE = 0.15f;
     public float scale;

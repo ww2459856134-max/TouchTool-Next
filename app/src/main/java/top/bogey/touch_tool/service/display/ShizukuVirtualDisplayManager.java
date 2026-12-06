@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import top.bogey.touch_tool.MainApplication;
 import top.bogey.touch_tool.bean.save.setting.SettingSave;
 import top.bogey.touch_tool.bean.save.setting.SettingSaver;
 import top.bogey.touch_tool.service.super_user.CmdResult;
@@ -29,6 +30,25 @@ public class ShizukuVirtualDisplayManager {
     public static final String PRESET_PORTRAIT_1080 = "1080x1920/320";
     public static final String PRESET_PORTRAIT_720 = "720x1280/320";
     public static final String PRESET_LANDSCAPE_900 = "1600x900/300";
+
+    /**
+     * 本机尺寸预设："宽x高/dpi"，取主屏的真实分辨率（含状态栏/导航栏区域）和屏幕密度。
+     * 副屏与真机等大等密度，模板、坐标、区域限制可直接照搬主屏上的取图结果。
+     */
+    public static String nativePreset(android.content.Context context) {
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        android.view.WindowManager wm = (android.view.WindowManager) context.getSystemService(android.content.Context.WINDOW_SERVICE);
+        if (wm == null) throw new IllegalStateException("无法获取 WindowManager");
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            android.graphics.Rect bounds = wm.getMaximumWindowMetrics().getBounds();
+            metrics.widthPixels = bounds.width();
+            metrics.heightPixels = bounds.height();
+            metrics.densityDpi = context.getResources().getConfiguration().densityDpi;
+        } else {
+            wm.getDefaultDisplay().getRealMetrics(metrics);
+        }
+        return metrics.widthPixels + "x" + metrics.heightPixels + "/" + metrics.densityDpi;
+    }
 
     private static final SettingSave<String> PRESET_SPECS = new SettingSave<>("VD_PRESET_SPECS", "");
     private static final SettingSave<String> PRESET_PACKAGES = new SettingSave<>("VD_PRESET_PACKAGES", "");
@@ -192,6 +212,21 @@ public class ShizukuVirtualDisplayManager {
         }
     }
 
+    /** 该副屏是否是当前任务目标屏 */
+    public static boolean isTaskTarget(int displayId) {
+        return displayId > 0 && top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get() == displayId;
+    }
+
+    /** 取某块副屏镜像的最近一帧（虚拟屏截图路由用） */
+    public static android.graphics.Bitmap getLatestFrame(int displayId) {
+        Session session;
+        synchronized (SESSIONS) {
+            session = SESSIONS.get(displayId);
+        }
+        if (session == null || session.mirror == null) return null;
+        return session.mirror.getLastFrame();
+    }
+
     public static Session getSession(int displayId) {
         synchronized (SESSIONS) {
             return SESSIONS.get(displayId);
@@ -231,6 +266,33 @@ public class ShizukuVirtualDisplayManager {
         } catch (Throwable throwable) {
             throw new Exception("分辨率配置不合法：" + preset);
         }
+    }
+
+    /** 重启某块副屏：按原尺寸重建并拉回原应用，返回新 displayId；任务目标屏跟随迁移 */
+    public static int restartDisplay(int displayId) throws Exception {
+        Session old;
+        synchronized (SESSIONS) {
+            old = SESSIONS.get(displayId);
+        }
+        if (old == null) throw new Exception("副屏 #" + displayId + " 不存在");
+        String pkg = old.packageName;
+        int w = old.width;
+        int h = old.height;
+        int dpi = old.dpi;
+        closeDisplay(displayId);
+        int newId = createDisplay(w + "x" + h + "/" + dpi);
+        if (pkg != null && !pkg.isEmpty()) {
+            try {
+                launchApp(MainApplication.getInstance(), newId, pkg);
+            } catch (Throwable throwable) {
+                AppLog.e(throwable);
+            }
+        }
+        // 目标屏指向旧屏时迁移到新屏，避免任务识别悄悄回落主屏
+        if (top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get() == displayId) {
+            top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.set(newId);
+        }
+        return newId;
     }
 
     public static void closeDisplay(int displayId) {

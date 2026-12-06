@@ -29,7 +29,8 @@ public final class BlueprintTilePolicy {
     public static final int TILE_SIZE_PX = 512;
 
     public final float bucketScale(int bucket) {
-        return 0.36f;
+        // 双桶金字塔：bucket0 = 0.36（中距），bucket1 = 0.18（远距，一张覆盖 4 张 bucket0）
+        return bucket == 1 ? 0.18f : 0.36f;
     }
 
     public final long packTileKey(int bucket, int tx, int ty) {
@@ -37,8 +38,16 @@ public final class BlueprintTilePolicy {
         return (((((long) tx) + KEY_COORD_BIAS) & 1073741823) << 30) | j | ((((long) ty) + KEY_COORD_BIAS) & 1073741823);
     }
 
+    // 桶选择滞回：低于 0.30 切远桶 bucket1，超过 0.33 切回 bucket0，避免边界抖动
+    private int activeBucket = 0;
+
     public final int resolveBucket(float scale) {
-        return 0;
+        if (activeBucket == 0 && scale < 0.30f) {
+            activeBucket = 1;
+        } else if (activeBucket == 1 && scale > 0.33f) {
+            activeBucket = 0;
+        }
+        return activeBucket;
     }
 
     public final boolean shouldStayInTileModeWhileScaling(int readyCount, int coldNonEmptyCount, int maxClipRectColdTiles) {
@@ -48,10 +57,21 @@ public final class BlueprintTilePolicy {
         return readyCount > 0 && coldNonEmptyCount <= maxClipRectColdTiles;
     }
 
+    // 瓦片模式滞回阈值：进入 0.5，退出要超过 0.55，避免缩放在 0.5 附近来回抖动
+    private static final float TILE_EXIT_SCALE = 0.55f;
+    private boolean tileModeActive = false;
+
     public final boolean shouldUseTileMode(float scale, int lod, boolean forceLod0, boolean disableTileCache) {
-        // 移植版的瓦片烘焙会漏掉普通卡片（缩放到 0.5 以下时整屏卡片消失），
-        // 在修好之前先关掉瓦片模式，统一走带视口裁剪的常规绘制路径。
-        return false;
+        // 远视角（0.5 以下）重新启用瓦片模式：瓦片按 LOD0 全细节烘焙，滑动流畅且不丢细节；
+        // 配合空瓦片哨兵收紧 + 空白帧兜底（见 Renderer）防止漏卡片
+        if (disableTileCache || forceLod0) {
+            tileModeActive = false;
+            return false;
+        }
+        float threshold = tileModeActive ? TILE_EXIT_SCALE : TILE_MAX_SCALE;
+        boolean use = scale <= threshold;
+        tileModeActive = use;
+        return use;
     }
 
     public final int unpackBucket(long key) {

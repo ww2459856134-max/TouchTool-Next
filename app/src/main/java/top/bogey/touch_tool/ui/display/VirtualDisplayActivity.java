@@ -51,6 +51,18 @@ public class VirtualDisplayActivity extends AppCompatActivity {
 
         findViewById(R.id.btnCreate1080).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_1080));
         findViewById(R.id.btnCreate720).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_720));
+        // 本机尺寸：副屏分辨率、密度与真机一致，模板和坐标可直接复用
+        findViewById(R.id.btnCreateNative).setOnClickListener(v -> {
+            String preset;
+            try {
+                preset = ShizukuVirtualDisplayManager.nativePreset(this);
+            } catch (Throwable throwable) {
+                toast("获取本机尺寸失败：" + throwable.getMessage());
+                return;
+            }
+            toast("本机尺寸：" + preset.replace("/", " / "));
+            create(preset);
+        });
         findViewById(R.id.btnRefresh).setOnClickListener(v -> refresh());
         findViewById(R.id.btnMirror).setOnClickListener(v ->
                 startActivity(new android.content.Intent(this, VirtualMirrorActivity.class)));
@@ -128,6 +140,13 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             android.widget.TextView noPreview = item.findViewById(R.id.txtNoPreview);
             if (session.mirror != null) {
                 session.mirror.setMaxFps(1);
+                // 先立即显示缓存的最近一帧：副屏静止时不出新帧，不能只等回调
+                android.graphics.Bitmap cachedThumb = session.mirror.getLastFrame();
+                if (cachedThumb != null) {
+                    thumb.setImageBitmap(cachedThumb);
+                    thumb.setTag(cachedThumb);
+                    noPreview.setVisibility(View.GONE);
+                }
                 session.mirror.setFrameListener(new top.bogey.touch_tool.service.display.MirrorDisplaySession.FrameListener() {
                     @Override
                     public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {
@@ -152,7 +171,26 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             MaterialButton launch = item.findViewById(R.id.btnLaunch);
             launch.setOnClickListener(v -> pickApp(session.displayId));
             item.findViewById(R.id.btnPreview).setOnClickListener(v -> openPreview(session.displayId));
-            item.findViewById(R.id.btnClose).setOnClickListener(v -> closeOne(session.displayId));
+            item.findViewById(R.id.btnRestart).setOnClickListener(v -> restartOne(session.displayId));
+            // 切换任务目标屏：识别/点击/截图整体路由到该副屏；再点一次切回主屏
+            MaterialButton target = item.findViewById(R.id.btnTarget);
+            int currentTarget = top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get();
+            boolean isTarget = currentTarget == session.displayId;
+            target.setText(isTarget ? "已识别此屏" : "识别到此屏");
+            target.setOnClickListener(v -> {
+                int now = top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get();
+                int next = (now == session.displayId) ? 0 : session.displayId;
+                top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.set(next);
+                toast(next == 0 ? "任务已切回主屏" : "任务目标已切到副屏 #" + session.displayId);
+                refresh();
+            });
+            item.findViewById(R.id.btnClose).setOnClickListener(v -> {
+                // 关屏时如果目标是它，自动切回主屏
+                if (top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get() == session.displayId) {
+                    top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.set(0);
+                }
+                closeOne(session.displayId);
+            });
             sessionBox.addView(item);
         }
     }
@@ -226,6 +264,19 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             toast(error == null ? "已按预设恢复" : "恢复失败：" + error);
             refresh();
         }, ShizukuVirtualDisplayManager::applyPreset);
+    }
+
+    /** 重启副屏：按原尺寸重建并拉回原应用；目标屏自动迁移到新屏 */
+    private void restartOne(int displayId) {
+        toast("正在重启副屏 #" + displayId + "…");
+        ShizukuVirtualDisplayManager.async(this, (value, error) -> {
+            if (error == null) {
+                toast("副屏已重启，新编号 #" + value);
+            } else {
+                toast("重启失败：" + error);
+            }
+            refresh();
+        }, () -> ShizukuVirtualDisplayManager.restartDisplay(displayId));
     }
 
     private void closeOne(int displayId) {

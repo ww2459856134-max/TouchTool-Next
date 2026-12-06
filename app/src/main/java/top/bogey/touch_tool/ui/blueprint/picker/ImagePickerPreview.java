@@ -100,7 +100,7 @@ public class ImagePickerPreview extends BasePicker<Bitmap> {
             if (service != null && service.isEnabled()) {
                 FloatWindow.hide(tag);
                 postDelayed(() -> {
-                    Bitmap bitmap = service.tryGetScreenShot();
+                    Bitmap bitmap = service.tryGetScreenShotForEdit();
                     FloatWindow.show(tag);
                     if (bitmap != null) {
                         Rect rect = DisplayUtil.matchTemplate(bitmap, template, null, 0, scale, binding.cannySwitch.isChecked());
@@ -120,7 +120,7 @@ public class ImagePickerPreview extends BasePicker<Bitmap> {
     private void matchImage() {
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return;
-        Bitmap bitmap = service.tryGetScreenShot();
+        Bitmap bitmap = service.tryGetScreenShotForEdit();
         if (bitmap != null) {
             MatchResult matchResult = DisplayUtil.matchTemplateResult(bitmap, template, null, 0, scale, binding.cannySwitch.isChecked());
             if (matchResult == null) binding.matchedImage.setImageDrawable(null);

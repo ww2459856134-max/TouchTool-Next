@@ -19,6 +19,7 @@ public final class UiFrameStats {
     public long minimapNs;
     public long netFlagsNs;
     public int tileBakes;
+    public int tileCold;
     public int tileFallbacks;
     public int tileHits;
     public boolean tileMode;
@@ -51,6 +52,7 @@ public final class UiFrameStats {
         this.tileMode = false;
         this.tileHits = 0;
         this.tileBakes = 0;
+        this.tileCold = 0;
         this.tileFallbacks = 0;
         this.scale = 1.0f;
         this.gestureState = "NONE";

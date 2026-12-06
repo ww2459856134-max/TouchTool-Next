@@ -57,6 +57,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import top.bogey.touch_tool.MainApplication;
+import top.bogey.touch_tool.service.display.ShizukuVirtualDisplayManager;
 import top.bogey.touch_tool.R;
 import top.bogey.touch_tool.bean.action.Action;
 import top.bogey.touch_tool.bean.action.ActionType;
@@ -836,6 +837,21 @@ public class MainAccessibilityService extends AccessibilityService {
     }
 
     public Bitmap tryGetScreenShot() {
+        // 截图跟随任务目标屏：副屏画面取镜像会话的最近一帧。
+        // 设置了目标屏就不再回退主屏——拿主屏画面做图像匹配会匹配到相似内容并错误点击，
+        // 宁可让动作明确失败（日志可查），也不悄悄用错屏的画面
+        int shotDisplay = SettingSaver.TARGET_DISPLAY_ID.get();
+        if (shotDisplay > 0) {
+            Bitmap mirrored = ShizukuVirtualDisplayManager.getLatestFrame(shotDisplay);
+            if (mirrored != null) return mirrored;
+            AppLog.add("截图", "目标副屏", "displayId=" + shotDisplay + " 无镜像帧，图像识别失败；请确认副屏存在且已启动应用");
+            return null;
+        }
+        return tryGetMainScreenShot();
+    }
+
+    /** 主屏截图：录屏授权（MediaProjection）或无障碍截屏。 */
+    public Bitmap tryGetMainScreenShot() {
         if (isCaptureEnabled()) {
             return getScreenShotByCapture();
         }
@@ -845,6 +861,22 @@ public class MainAccessibilityService extends AccessibilityService {
         }
 
         return null;
+    }
+
+    /**
+     * 编辑器取图专用：在蓝图里选模板/框区域/取色时用。
+     * 目标屏有镜像帧就用镜像帧（模板直接从副屏画面上框选，来源正确）；
+     * 没有就回退主屏截图——此时用户正站在主屏上编辑任务，
+     * 再严格下去浮窗里连画面都没有，模板根本选不了。
+     * 任务运行时仍走 tryGetScreenShot 的严格策略，两者互不影响。
+     */
+    public Bitmap tryGetScreenShotForEdit() {
+        int shotDisplay = SettingSaver.TARGET_DISPLAY_ID.get();
+        if (shotDisplay > 0) {
+            Bitmap mirrored = ShizukuVirtualDisplayManager.getLatestFrame(shotDisplay);
+            if (mirrored != null) return mirrored;
+        }
+        return tryGetMainScreenShot();
     }
 
     // 截图 ----------------------------------------------------------------------------- end
@@ -892,6 +924,11 @@ public class MainAccessibilityService extends AccessibilityService {
         GestureDescription.Builder builder = new GestureDescription.Builder();
         for (GestureDescription.StrokeDescription strokeDescription : strokeDescriptions) {
             builder.addStroke(strokeDescription);
+        }
+        // 手势跟随任务目标屏：副屏上的坐标与该屏窗口坐标一致（API 30+ 支持）
+        int targetDisplay = SettingSaver.TARGET_DISPLAY_ID.get();
+        if (targetDisplay > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            builder.setDisplayId(targetDisplay);
         }
         dispatchGesture(builder.build(), new GestureResultCallback() {
             @Override

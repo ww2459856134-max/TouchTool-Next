@@ -1,8 +1,10 @@
 package top.bogey.touch_tool.ui.blueprint.canvas;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.Map;
+import android.os.SystemClock;
 import kotlin.Metadata;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function1;
@@ -19,6 +21,10 @@ public final class TileLruIndex<T> {
     final TileLruIndex$bitmapEntries$1<T> bitmapEntries;
     int currentMaxBitmapTiles;
     final TileLruIndex$emptyKeys$1 emptyKeys;
+    /** 空瓦片哨兵时间戳，超过过期时长后自动失效允许重查 */
+    final java.util.LinkedHashMap<Long, Long> emptyTimes;
+    /** 空瓦片哨兵过期时长（毫秒） */
+    private static final long EMPTY_SENTINEL_EXPIRE_MS = 3000;
     final int hardMaxBitmapTiles;
     final ArrayList<Long> keysToRemove;
     final int maxEmptySentinels;
@@ -44,6 +50,7 @@ public final class TileLruIndex<T> {
         this.keysToRemove = new ArrayList<>(16);
         this.bitmapEntries = new TileLruIndex$bitmapEntries$1(this);
         this.emptyKeys = new TileLruIndex$emptyKeys$1(this);
+        this.emptyTimes = new LinkedHashMap<>(128, 0.75f, true);
     }
 
     public /* synthetic */ TileLruIndex(int i, int i2, int i3, Function1 function1, int i4, DefaultConstructorMarker defaultConstructorMarker) {
@@ -168,7 +175,17 @@ public final class TileLruIndex<T> {
     }
 
     public final boolean isKnownEmpty(long key) {
-        return Intrinsics.areEqual(this.emptyKeys.get((Object) Long.valueOf(key)), (Object) true);
+        if (!Intrinsics.areEqual(this.emptyKeys.get((Object) Long.valueOf(key)), (Object) true)) {
+            return false;
+        }
+        // 哨兵过期：允许重新查询并重烘焙，防止瞬态误判导致永久空白
+        Long ts = this.emptyTimes.get((Object) Long.valueOf(key));
+        if (ts == null || SystemClock.elapsedRealtime() - ts.longValue() > EMPTY_SENTINEL_EXPIRE_MS) {
+            this.emptyKeys.remove((Object) Long.valueOf(key));
+            this.emptyTimes.remove((Object) Long.valueOf(key));
+            return false;
+        }
+        return true;
     }
 
     public final boolean areVisibleIntersectingTilesFresh(int bucket, BoxF worldRect, BoxF viewportWorld) {
@@ -277,6 +294,7 @@ public final class TileLruIndex<T> {
             notifyEvict(entry);
         }
         this.emptyKeys.put(Long.valueOf(jPackTileKey), true);
+        this.emptyTimes.put(Long.valueOf(jPackTileKey), SystemClock.elapsedRealtime());
     }
 
     public final void invalidateWorldRect(BoxF worldRect) {
@@ -287,84 +305,76 @@ public final class TileLruIndex<T> {
         if (this.bitmapEntries.isEmpty() && this.emptyKeys.isEmpty()) {
             return;
         }
-        BlueprintTilePolicy.INSTANCE.computeTileRange(worldRect, 0, this.tmpRange);
-        if (this.tmpRange.isEmpty()) {
-            return;
-        }
-        if (((((long) this.tmpRange.maxTx) - ((long) this.tmpRange.minTx)) + 1) * ((((long) this.tmpRange.maxTy) - ((long) this.tmpRange.minTy)) + 1) <= 256) {
-            int i = this.tmpRange.minTy;
-            int i2 = this.tmpRange.maxTy;
-            if (i > i2) {
-                return;
-            }
-            while (true) {
-                int i3 = this.tmpRange.minTx;
-                int i4 = this.tmpRange.maxTx;
-                if (i3 <= i4) {
-                    while (true) {
-                        long jPackTileKey = BlueprintTilePolicy.INSTANCE.packTileKey(0, i3, i);
-                        this.emptyKeys.remove((Object) Long.valueOf(jPackTileKey));
-                        Entry<T> entry = (Entry) this.bitmapEntries.get((Object) Long.valueOf(jPackTileKey));
-                        if (entry != null) {
-                            markEntryDirtyWithWorldRect(entry, worldRect);
+        // 双桶都要失效：反编译版只失效 bucket0，导致远桶（bucket1）贴出过期内容——
+        // 卡片移动/编辑后在远视角消失或残影，近视角正常，症状与缩放区间强相关
+        int bucket = 0;
+        while (bucket <= 1) {
+            BlueprintTilePolicy.INSTANCE.computeTileRange(worldRect, bucket, this.tmpRange);
+            if (!this.tmpRange.isEmpty()) {
+                long cols = ((long) this.tmpRange.maxTx) - ((long) this.tmpRange.minTx) + 1;
+                long rows = ((long) this.tmpRange.maxTy) - ((long) this.tmpRange.minTy) + 1;
+                if (cols * rows <= 256) {
+                    int ty = this.tmpRange.minTy;
+                    while (ty <= this.tmpRange.maxTy) {
+                        int tx = this.tmpRange.minTx;
+                        while (tx <= this.tmpRange.maxTx) {
+                            long key = BlueprintTilePolicy.INSTANCE.packTileKey(bucket, tx, ty);
+                            this.emptyKeys.remove((Object) Long.valueOf(key));
+                            Entry<T> entry = (Entry) this.bitmapEntries.get((Object) Long.valueOf(key));
+                            if (entry != null) {
+                                markEntryDirtyWithWorldRect(entry, worldRect);
+                            }
+                            tx++;
                         }
-                        if (i3 == i4) {
-                            break;
-                        } else {
-                            i3++;
-                        }
+                        ty++;
                     }
-                }
-                if (i == i2) {
-                    return;
                 } else {
-                    i++;
-                }
-            }
-        } else {
-            for (Entry<T> entry2 : this.bitmapEntries.values()) {
-                Intrinsics.checkNotNullExpressionValue(entry2, "next(...)");
-                Entry<T> entry3 = entry2;
-                if (entry3.getBucket() == 0) {
-                    int i5 = this.tmpRange.minTx;
-                    int i6 = this.tmpRange.maxTx;
-                    int tx = entry3.getTx();
-                    if (i5 <= tx && tx <= i6) {
-                        int i7 = this.tmpRange.minTy;
-                        int i8 = this.tmpRange.maxTy;
-                        int ty = entry3.getTy();
-                        if (i7 <= ty && ty <= i8) {
-                            markEntryDirtyWithWorldRect(entry3, worldRect);
+                    // 范围过大：线性扫描该桶的位图与空哨兵逐个失效
+                    int minTx = this.tmpRange.minTx;
+                    int maxTx = this.tmpRange.maxTx;
+                    int minTy = this.tmpRange.minTy;
+                    int maxTy = this.tmpRange.maxTy;
+                    for (Entry<T> entry2 : this.bitmapEntries.values()) {
+                        Intrinsics.checkNotNullExpressionValue(entry2, "next(...)");
+                        Entry<T> entry3 = entry2;
+                        if (entry3.getBucket() == bucket) {
+                            int tx2 = entry3.getTx();
+                            if (minTx <= tx2 && tx2 <= maxTx) {
+                                int ty2 = entry3.getTy();
+                                if (minTy <= ty2 && ty2 <= maxTy) {
+                                    markEntryDirtyWithWorldRect(entry3, worldRect);
+                                }
+                            }
                         }
                     }
-                }
-            }
-            this.keysToRemove.clear();
-            for (Long l : this.emptyKeys.keySet()) {
-                Intrinsics.checkNotNullExpressionValue(l, "next(...)");
-                long jLongValue = l.longValue();
-                if (BlueprintTilePolicy.INSTANCE.unpackBucket(jLongValue) == 0) {
-                    int iUnpackTx = BlueprintTilePolicy.INSTANCE.unpackTx(jLongValue);
-                    int iUnpackTy = BlueprintTilePolicy.INSTANCE.unpackTy(jLongValue);
-                    int i9 = this.tmpRange.minTx;
-                    if (iUnpackTx <= this.tmpRange.maxTx && i9 <= iUnpackTx) {
-                        int i10 = this.tmpRange.minTy;
-                        if (iUnpackTy <= this.tmpRange.maxTy && i10 <= iUnpackTy) {
-                            this.keysToRemove.add(Long.valueOf(jLongValue));
+                    this.keysToRemove.clear();
+                    for (Long l : this.emptyKeys.keySet()) {
+                        Intrinsics.checkNotNullExpressionValue(l, "next(...)");
+                        long key2 = l.longValue();
+                        if (BlueprintTilePolicy.INSTANCE.unpackBucket(key2) == bucket) {
+                            int tx3 = BlueprintTilePolicy.INSTANCE.unpackTx(key2);
+                            if (minTx <= tx3 && tx3 <= maxTx) {
+                                int ty3 = BlueprintTilePolicy.INSTANCE.unpackTy(key2);
+                                if (minTy <= ty3 && ty3 <= maxTy) {
+                                    this.keysToRemove.add(Long.valueOf(key2));
+                                }
+                            }
                         }
                     }
+                    int size = this.keysToRemove.size();
+                    for (int i = 0; i < size; i++) {
+                        this.emptyKeys.remove((Object) this.keysToRemove.get(i));
+                    }
+                    this.keysToRemove.clear();
                 }
             }
-            int size = this.keysToRemove.size();
-            for (int i11 = 0; i11 < size; i11++) {
-                this.emptyKeys.remove((Object) this.keysToRemove.get(i11));
-            }
-            this.keysToRemove.clear();
+            bucket++;
         }
     }
 
     public final void invalidateAll(boolean dropBitmaps) {
         this.emptyKeys.clear();
+        this.emptyTimes.clear();
         if (dropBitmaps) {
             clearEntriesOnly();
             this.currentMaxBitmapTiles = RangesKt.coerceAtLeast(this.baseMaxBitmapTiles, 4);
@@ -381,6 +391,7 @@ public final class TileLruIndex<T> {
 
     public final void clear() {
         this.emptyKeys.clear();
+        this.emptyTimes.clear();
         clearEntriesOnly();
         this.currentMaxBitmapTiles = RangesKt.coerceAtLeast(this.baseMaxBitmapTiles, 4);
     }
