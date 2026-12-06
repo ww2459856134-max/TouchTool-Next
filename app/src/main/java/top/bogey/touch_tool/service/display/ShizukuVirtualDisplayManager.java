@@ -436,6 +436,19 @@ public class ShizukuVirtualDisplayManager {
     }
 
     /**
+     * 输入法是否正在显示，最权威的信号：直接问系统输入法管理服务。
+     * 无障碍窗口列表和 insets 回调在部分 ROM/窗口模式下都不可靠，
+     * 误判"没弹"会让修复流程把已弹出的键盘杀掉。
+     */
+    public static boolean isImeShown() {
+        String out = run("dumpsys input_method");
+        if (out == null) return false;
+        return out.contains("mInputShown=true")
+                || out.contains("mImeShown=true")
+                || out.contains("mImeWindowVis=2");
+    }
+
+    /**
      * 绕过输入法向副屏输入文字（虚拟屏的输入法弹起受系统单 IME 路由限制，时灵时不灵）：
      * 先把文字放进系统剪贴板，再对副屏注入"粘贴"按键，由副屏输入框自己完成粘贴；
      * sendAfter 为 true 时粘贴完再注入一次回车，用于聊天场景直接发送。

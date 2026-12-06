@@ -327,23 +327,22 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         new Thread(() -> runImeRescue(displayId, tapX, tapY), "vd-ime").start();
     }
 
-    /** 修复核心：重启输入法进程 → 等进程起来 → 重放点击 → a11y 轮询确认弹出，未弹再重放一轮。 */
+    /** 修复核心：重启输入法进程 → 重放点击触发弹出 → 轮询确认（dumpsys 权威信号），未弹再重放一轮。 */
     private void runImeRescue(int displayId, int tapX, int tapY) {
         String imePackage = ShizukuVirtualDisplayManager.restartImeService();
         if (imePackage == null) {
             mainHandler.post(() -> Toast.makeText(this, "重置失败：拿不到当前输入法", Toast.LENGTH_SHORT).show());
             return;
         }
-        // 等输入法进程真正重启完成再重放点击，进程没就绪时点击不会触发弹出
-        ShizukuVirtualDisplayManager.waitForProcess(imePackage, 3000L);
+        // force-stop 后 IME 是惰性启动：重放点击才会拉起进程、绑定并显示，直接轮询确认
         try {
-            Thread.sleep(400L);
+            Thread.sleep(300L);
         } catch (InterruptedException ignored) {
         }
         for (int round = 0; round < 2; round++) {
             if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
-            // 轮询确认弹出，最多等 2 秒；没有就再重放一轮
-            for (int i = 0; i < 7; i++) {
+            // 轮询确认弹出，最多等 4 秒（IME 冷启动 1~2 秒）；没有就再重放一轮
+            for (int i = 0; i < 13; i++) {
                 try {
                     Thread.sleep(300L);
                 } catch (InterruptedException ignored) {
@@ -357,17 +356,18 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             }
         }
         mainHandler.post(() -> Toast.makeText(this,
-                imeVisible ? "键盘已弹出" : "仍未弹出：请确认无障碍服务已开启，先点一下输入框再按弹键盘",
+                imeVisible ? "键盘已弹出" : "仍未弹出：再点一下输入框重试；反复失败可重启副屏",
                 Toast.LENGTH_LONG).show());
     }
 
     /**
-     * 输入法是否可见：双信号取或。
-     * insets 回调在某些窗口模式下收不到，单靠它误判会导致已弹出的键盘被修复流程杀掉；
-     * 无障碍窗口列表里 IME 窗口（TYPE_INPUT_METHOD）只要显示就能查到，两个都查更稳。
+     * 输入法是否可见：三信号取或，任一为真都算弹出。
+     * dumpsys（IMMS 状态）最权威；a11y IME 窗口次之；insets 回调最不可靠仅作补充。
+     * 之前只有 insets 一个信号，收不到回调就误判"没弹"，把已弹出的键盘杀掉。
      */
     private boolean isImeVisible() {
         if (imeVisible) return true;
+        if (ShizukuVirtualDisplayManager.isImeShown()) return true;
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service == null || !service.isEnabled()) return false;
         try {
