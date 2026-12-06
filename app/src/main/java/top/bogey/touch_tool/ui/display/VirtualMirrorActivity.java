@@ -279,25 +279,24 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 if (displayId <= 0) continue;
                 StringBuilder diag = new StringBuilder();
                 if (isImeVisible()) {
-                    rescueFails = 0;
                     imeDiag = "IME弹";
                     continue;
                 }
                 MainAccessibilityService service = MainApplication.getInstance().getService();
                 if (service == null || !service.isEnabled()) {
-                    // 检测输入框、确认键盘全靠无障碍；服务掉了（重启写坏/系统关闭）Shizuku 直接救回
+                    // 无障碍是"文字直通输入"的必要设施；服务掉了（重启写坏/系统关闭）Shizuku 自动救回
                     if (System.currentTimeMillis() - lastA11yHintMs > 12000L) {
                         lastA11yHintMs = System.currentTimeMillis();
-                        mainHandler.post(() -> Toast.makeText(this, "无障碍服务未连上，正在自动恢复…", Toast.LENGTH_SHORT).show());
                         String err = ShizukuVirtualDisplayManager.ensureAccessibilityService();
                         mainHandler.post(() -> Toast.makeText(this,
-                                err != null ? "恢复失败：" + err + "；请到系统设置手动开启无障碍"
-                                        : "已恢复无障碍服务，等待系统重连…",
+                                err != null ? "无障碍未连上且自动恢复失败：" + err + "；请到系统设置手动开启"
+                                        : "无障碍服务已自动恢复",
                                 Toast.LENGTH_LONG).show());
                     }
+                    imeDiag = "IME收·无障碍未连";
                     continue;
                 }
-                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId, diag);
+                findFocusedEditableNode(displayId, diag);
                 // 副屏窗口数 0：服务开启后才建的虚拟屏进不了窗口缓存（ROM 已知行为），
                 // 连续 3 秒仍如此就自动重启无障碍服务重建缓存
                 if (diag.indexOf("窗0") >= 0) {
@@ -322,39 +321,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 } else {
                     windowlessStreak = 0;
                 }
-                if (focused == null) {
-                    // 焦点不在输入框上：不是键盘卡死场景，重置失败计数
-                    rescueFails = 0;
-                    imeDiag = "IME收·" + diag;
-                    continue;
-                }
-                // 第三级兜底（不依赖焦点标志）太宽：用户主动收起键盘聊天时输入框也一直可见，
-                // 会把键盘不停自动拉起。兜底级只在最近点过副屏时触发（点输入框=副屏触摸，收键盘=按主屏返回键）
-                boolean touchGated = diag.indexOf("兜底") >= 0
-                        && System.currentTimeMillis() - lastTouchMs > 12000L;
-                if (touchGated) {
-                    rescueFails = 0;
-                    imeDiag = "IME收·" + diag + "·未点击不介入";
-                    focused.recycle();
-                    continue;
-                }
-                if (rescueFails >= 3) {
-                    imeDiag = "IME收·修复连续失败已暂停";
-                    continue;
-                }
-                imeDiag = "IME收·输入框已聚焦·待修复";
-                if (System.currentTimeMillis() - lastAutoRescueMs < 3000L) continue;
-                lastAutoRescueMs = System.currentTimeMillis();
-                android.graphics.Rect bounds = new android.graphics.Rect();
-                focused.getBoundsInScreen(bounds);
-                focused.recycle();
-                if (bounds.isEmpty()) continue;
-                int x = bounds.centerX();
-                int y = bounds.centerY();
-                mainHandler.post(() -> Toast.makeText(this, "输入框没唤起键盘，正在修复…", Toast.LENGTH_SHORT).show());
-                boolean ok = runImeRescue(displayId, x, y);
-                if (ok) rescueFails = 0;
-                else rescueFails++;
+                // 只显示状态，不再自动修复——自动重启输入法+重放点击会在用户不需要键盘时
+                // 把键盘拉起来（点副屏任意位置 12 秒内都可能误触发）。键盘修复只走手动「弹键盘」按钮
+                imeDiag = "IME收·" + diag;
             }
         }, "vd-ime-watch").start();
     }
