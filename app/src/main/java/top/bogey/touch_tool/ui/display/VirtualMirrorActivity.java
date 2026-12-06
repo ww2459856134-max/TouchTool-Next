@@ -339,24 +339,28 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             Thread.sleep(300L);
         } catch (InterruptedException ignored) {
         }
-        for (int round = 0; round < 2; round++) {
+        boolean shown = false;
+        for (int round = 0; round < 2 && !shown; round++) {
             if (tapX >= 0 && tapY >= 0) ShizukuVirtualDisplayManager.tap(displayId, tapX, tapY);
-            // 轮询确认弹出，最多等 4 秒（IME 冷启动 1~2 秒）；没有就再重放一轮
-            for (int i = 0; i < 13; i++) {
+            // 轮询确认弹出，最多等 3 秒（IME 冷启动 1~2 秒）；没有就再重放一轮
+            for (int i = 0; i < 6; i++) {
                 try {
-                    Thread.sleep(300L);
+                    Thread.sleep(500L);
                 } catch (InterruptedException ignored) {
                 }
-                if (isImeVisible()) break;
+                if (isImeVisible()) {
+                    shown = true;
+                    break;
+                }
             }
-            if (isImeVisible()) break;
             try {
-                Thread.sleep(300L);
+                Thread.sleep(400L);
             } catch (InterruptedException ignored) {
             }
         }
+        boolean finalShown = shown;
         mainHandler.post(() -> Toast.makeText(this,
-                imeVisible ? "键盘已弹出" : "仍未弹出：再点一下输入框重试；反复失败可重启副屏",
+                finalShown ? "键盘已弹出" : "仍未弹出：再点一下输入框重试；反复失败可重启副屏",
                 Toast.LENGTH_LONG).show());
     }
 

@@ -437,12 +437,12 @@ public class ShizukuVirtualDisplayManager {
 
     /**
      * 输入法是否正在显示，最权威的信号：直接问系统输入法管理服务。
-     * 无障碍窗口列表和 insets 回调在部分 ROM/窗口模式下都不可靠，
-     * 误判"没弹"会让修复流程把已弹出的键盘杀掉。
+     * 注意：dumpsys 整段输出有几十 KB，轮询时全量走 binder 会把 Shizuku 通道堵死，
+     * 整个 App 都会跟着卡——必须在服务端 grep 过滤，只回传匹配的那一行。
      */
     public static boolean isImeShown() {
-        String out = run("dumpsys input_method");
-        if (out == null) return false;
+        String out = runScript("dumpsys input_method | grep -m1 -E 'mInputShown|mImeShown|mImeWindowVis'");
+        if (out == null || out.isEmpty()) return false;
         return out.contains("mInputShown=true")
                 || out.contains("mImeShown=true")
                 || out.contains("mImeWindowVis=2");
