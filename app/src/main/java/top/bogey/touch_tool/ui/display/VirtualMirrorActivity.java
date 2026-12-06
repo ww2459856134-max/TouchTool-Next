@@ -285,11 +285,15 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 MainAccessibilityService service = MainApplication.getInstance().getService();
                 if (service == null || !service.isEnabled()) {
-                    // 检测输入框、确认键盘全靠无障碍；服务掉了自动修复就是盲的，提示用户
-                    if (System.currentTimeMillis() - lastA11yHintMs > 10000L) {
+                    // 检测输入框、确认键盘全靠无障碍；服务掉了（重启写坏/系统关闭）Shizuku 直接救回
+                    if (System.currentTimeMillis() - lastA11yHintMs > 12000L) {
                         lastA11yHintMs = System.currentTimeMillis();
+                        mainHandler.post(() -> Toast.makeText(this, "无障碍服务未连上，正在自动恢复…", Toast.LENGTH_SHORT).show());
+                        String err = ShizukuVirtualDisplayManager.ensureAccessibilityService();
                         mainHandler.post(() -> Toast.makeText(this,
-                                "无障碍服务未开启，无法自动唤起键盘，请先在系统设置里开启", Toast.LENGTH_LONG).show());
+                                err != null ? "恢复失败：" + err + "；请到系统设置手动开启无障碍"
+                                        : "已恢复无障碍服务，等待系统重连…",
+                                Toast.LENGTH_LONG).show());
                     }
                     continue;
                 }

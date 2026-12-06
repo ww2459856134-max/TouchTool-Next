@@ -420,6 +420,50 @@ public class ShizukuVirtualDisplayManager {
         }
     }
 
+    /** 本应用无障碍服务在系统设置里的组件名（跟随当前包名，共存版带 .coop 后缀）。 */
+    private static String accessibilityComponent() {
+        String pkg = top.bogey.touch_tool.MainApplication.getInstance().getPackageName();
+        return pkg + "/com.google.android.accessibility.selecttospeak.SelectToSpeakService";
+    }
+
+    /** 无障碍服务是否已登记在系统设置里（读 enabled_accessibility_services）。 */
+    public static boolean isAccessibilityRegistered() {
+        String cur = run("settings get secure enabled_accessibility_services");
+        if (cur == null) return false;
+        cur = cur.trim();
+        return !cur.isEmpty() && !"null".equals(cur) && cur.contains("SelectToSpeakService");
+    }
+
+    /**
+     * 确保本应用的无障碍服务在系统设置里启用；掉了就写回，写回同值也会触发系统重连服务。
+     * 值统一加单引号——之前写回没加引号，含特殊字符时被 shell 拆坏导致服务恢复失败。
+     * 返回 null 表示成功，否则为错误描述。
+     */
+    public static String ensureAccessibilityService() {
+        try {
+            String comp = accessibilityComponent();
+            String cur = run("settings get secure enabled_accessibility_services");
+            String merged;
+            if (cur == null || cur.trim().isEmpty() || "null".equals(cur.trim())) {
+                merged = comp;
+            } else if (cur.contains("SelectToSpeakService")) {
+                merged = cur.trim();
+            } else {
+                merged = cur.trim() + ":" + comp;
+            }
+            run("settings put secure enabled_accessibility_services '" + merged + "'");
+            try {
+                Thread.sleep(400L);
+            } catch (InterruptedException ignored) {
+            }
+            String check = run("settings get secure enabled_accessibility_services");
+            if (check == null || !check.contains("SelectToSpeakService")) return "写入未生效";
+            return null;
+        } catch (Throwable t) {
+            return t.getMessage();
+        }
+    }
+
     /**
      * 重启无障碍服务：部分 ROM 上，无障碍服务的窗口缓存是服务连接时建立的，
      * 服务开启之后才创建的虚拟屏窗口永远进不了缓存（getWindowsOnAllDisplays 不含副屏），
@@ -431,12 +475,21 @@ public class ShizukuVirtualDisplayManager {
             String cur = run("settings get secure enabled_accessibility_services");
             if (cur == null || cur.trim().isEmpty() || "null".equals(cur.trim())) return "无障碍服务未启用";
             cur = cur.trim();
-            run("settings put secure enabled_accessibility_services \"\"");
+            run("settings put secure enabled_accessibility_services ''");
             try {
                 Thread.sleep(600L);
             } catch (InterruptedException ignored) {
             }
-            run("settings put secure enabled_accessibility_services " + cur);
+            run("settings put secure enabled_accessibility_services '" + cur + "'");
+            try {
+                Thread.sleep(600L);
+            } catch (InterruptedException ignored) {
+            }
+            String check = run("settings get secure enabled_accessibility_services");
+            if (check == null || !check.trim().equals(cur)) {
+                // 写回被 shell 拆坏时兜底重写一次
+                run("settings put secure enabled_accessibility_services '" + cur + "'");
+            }
             return null;
         } catch (Throwable t) {
             return t.getMessage();
