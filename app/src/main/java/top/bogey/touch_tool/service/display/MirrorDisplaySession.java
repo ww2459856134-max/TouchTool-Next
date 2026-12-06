@@ -39,13 +39,6 @@ public class MirrorDisplaySession {
         return isPublic ? (BASE_FLAGS | PUBLIC_FLAG) : BASE_FLAGS;
     }
     private static final int FLAG_OWN_FOCUS = 16384;
-    /**
-     * 请求系统装饰（状态栏/导航栏）的 flag：Display.FLAG_SHOULD_SHOW_SYSTEM_DECORATIONS。
-     * SystemUI 只在声明支持副屏装饰的 ROM 上才会画（framework 的
-     * config_supportsSystemDecorsOnSecondaryDisplays，多数 ROM 为 false）。
-     * 带此 flag 建屏失败时自动回退到不带（部分 ROM 校验"仅受信任屏可装饰"）。
-     */
-    private static final int FLAG_SYSTEM_DECORATIONS = 512;
 
     private ImageReader imageReader;
     private HandlerThread callbackThread;
@@ -138,7 +131,7 @@ public class MirrorDisplaySession {
         if (!(superUser instanceof ShizukuSuperUser)) {
             throw new IllegalStateException("当前不是 Shizuku 通道");
         }
-        int flags = baseFlags() | FLAG_SYSTEM_DECORATIONS;
+        int flags = baseFlags();
         if (android.os.Build.VERSION.SDK_INT >= 34) flags |= FLAG_OWN_FOCUS;
         try {
             // 提示合成器这块 Surface 期望 60Hz，避免被判成低帧率内容
@@ -146,12 +139,6 @@ public class MirrorDisplaySession {
         } catch (Throwable ignored) {
         }
         int id = ((ShizukuSuperUser) superUser).createVirtualDisplay(width, height, dpi, flags, surface);
-        if (id <= 0) {
-            // ROM 不接受"请求系统装饰"时回退到原 flags 重建，保证功能不因实验 flag 失效
-            int fallback = baseFlags();
-            if (android.os.Build.VERSION.SDK_INT >= 34) fallback |= FLAG_OWN_FOCUS;
-            id = ((ShizukuSuperUser) superUser).createVirtualDisplay(width, height, dpi, fallback, surface);
-        }
         if (id <= 0) {
             String reason = "";
             if (superUser instanceof ShizukuSuperUser shizuku) {
@@ -198,16 +185,10 @@ public class MirrorDisplaySession {
             callbackThread.start();
             Handler handler = new Handler(callbackThread.getLooper());
 
-            int flags = baseFlags() | FLAG_SYSTEM_DECORATIONS;
+            int flags = baseFlags();
             if (android.os.Build.VERSION.SDK_INT >= 34) flags |= FLAG_OWN_FOCUS;
 
             displayId = ((ShizukuSuperUser) superUser).createVirtualDisplay(width, height, dpi, flags, surface);
-            if (displayId <= 0) {
-                // ROM 不接受"请求系统装饰"时回退到原 flags 重建
-                int fallback = baseFlags();
-                if (android.os.Build.VERSION.SDK_INT >= 34) fallback |= FLAG_OWN_FOCUS;
-                displayId = ((ShizukuSuperUser) superUser).createVirtualDisplay(width, height, dpi, fallback, surface);
-            }
             if (displayId <= 0) {
                 String reason = ((ShizukuSuperUser) superUser).getLastVirtualDisplayError();
                 releaseQuietly();
