@@ -48,9 +48,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private volatile boolean imeVisible = false;
     private long lastAutoRescueMs = 0L;
     private long lastA11yHintMs = 0L;
-    // 输入法自动修复用独立线程：a11y 遍历耗时，不能占着触摸队列
-    private final java.util.concurrent.ExecutorService imeExecutor =
-            java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "vd-ime-auto"));
+    private int rescueFails = 0;
+    private volatile boolean imeWatchRunning = false;
+    private volatile boolean watchStopped = false;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -150,6 +150,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 session.setMaxFps(90);
                 session.setFrameListener(frameListener);
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
+                startImeWatch();
                 // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
                 android.graphics.Bitmap cached = session.getLastFrame();
                 if (cached != null) {
@@ -173,6 +174,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 session.setFrameListener(frameListener);
                 // 不再自动拉起应用：ActivityOptions 被 ROM 忽略时会把应用开到主屏，
                 // 表现为“一打开就跳到设置页”。改为提示用户从管理页启动应用。
+                startImeWatch();
             } catch (Throwable throwable) {
                 mainHandler.post(() -> statusView.setText("失败：" + throwable.getMessage()));
             }
@@ -241,59 +243,90 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         int id = attachedDisplayId;
         if (id <= 0) return;
         int[] p = toDisplay(fx, fy);
-        // 记录最后一次点按位置：输入法弹不出时"弹键盘"要重放这个位置
+        // 记录最后一次点按位置："弹键盘"兜底重放用
         lastTapX = p[0];
         lastTapY = p[1];
         touchExecutor.execute(() -> ShizukuVirtualDisplayManager.touchUp(id, p[0], p[1]));
-        // 自动修复：副屏输入框聚焦了键盘却没弹（IME 状态卡死），800ms 后检测并自动救回
-        scheduleImeAutoRescue(p[0], p[1]);
     }
 
-    /** 点按副屏后延迟检查：聚焦的是输入框但键盘没弹，就自动重启输入法并重放点击。 */
-    private void scheduleImeAutoRescue(int x, int y) {
-        mainHandler.postDelayed(() -> {
-            if (isImeVisible() || isFinishing()) return;
-            int displayId = attachedDisplayId;
-            if (displayId <= 0) return;
-            if (System.currentTimeMillis() - lastAutoRescueMs < 4000L) return;
-            MainAccessibilityService service = MainApplication.getInstance().getService();
-            if (service == null || !service.isEnabled()) {
-                // 检测输入框、确认键盘全靠无障碍；服务掉了自动修复就是盲的，提示用户
-                if (System.currentTimeMillis() - lastA11yHintMs > 10000L) {
-                    lastA11yHintMs = System.currentTimeMillis();
-                    Toast.makeText(this, "无障碍服务未开启，无法自动唤起键盘，请先在系统设置里开启", Toast.LENGTH_LONG).show();
+    /**
+     * 输入法监视循环：预览页存活期间每秒检查一次——
+     * 副屏有聚焦的可编辑输入框、但键盘没弹（IME 状态卡死）就自动修复。
+     * 不依赖点击时序：滑动聊天页让输入框失焦再回点、收起键盘后再点等场景都能覆盖。
+     * 重放点击直接用聚焦输入框节点的屏幕坐标（上次点击位置在滑动场景会落到聊天页中部，误触消息）。
+     * 连续失败 3 次暂停（避免反复 force-stop 输入法形成风暴），焦点离开输入框后重置。
+     */
+    private void startImeWatch() {
+        if (imeWatchRunning) return;
+        imeWatchRunning = true;
+        new Thread(() -> {
+            while (!watchStopped && !isFinishing()) {
+                try {
+                    Thread.sleep(1000L);
+                } catch (InterruptedException e) {
+                    break;
                 }
-                return;
-            }
-            imeExecutor.execute(() -> {
-                if (isImeVisible() || !findFocusedEditableOnDisplay(displayId)) return;
+                int displayId = attachedDisplayId;
+                if (displayId <= 0) continue;
+                if (isImeVisible()) {
+                    rescueFails = 0;
+                    continue;
+                }
+                MainAccessibilityService service = MainApplication.getInstance().getService();
+                if (service == null || !service.isEnabled()) {
+                    // 检测输入框、确认键盘全靠无障碍；服务掉了自动修复就是盲的，提示用户
+                    if (System.currentTimeMillis() - lastA11yHintMs > 10000L) {
+                        lastA11yHintMs = System.currentTimeMillis();
+                        mainHandler.post(() -> Toast.makeText(this,
+                                "无障碍服务未开启，无法自动唤起键盘，请先在系统设置里开启", Toast.LENGTH_LONG).show());
+                    }
+                    continue;
+                }
+                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId);
+                if (focused == null) {
+                    // 焦点不在输入框上：不是键盘卡死场景，重置失败计数
+                    rescueFails = 0;
+                    continue;
+                }
+                if (rescueFails >= 3) continue;
+                if (System.currentTimeMillis() - lastAutoRescueMs < 3000L) continue;
                 lastAutoRescueMs = System.currentTimeMillis();
+                android.graphics.Rect bounds = new android.graphics.Rect();
+                focused.getBoundsInScreen(bounds);
+                focused.recycle();
+                if (bounds.isEmpty()) continue;
+                int x = bounds.centerX();
+                int y = bounds.centerY();
                 mainHandler.post(() -> Toast.makeText(this, "输入框没唤起键盘，正在修复…", Toast.LENGTH_SHORT).show());
-                runImeRescue(displayId, x, y);
-            });
-        }, 800L);
+                boolean ok = runImeRescue(displayId, x, y);
+                if (ok) rescueFails = 0;
+                else rescueFails++;
+            }
+        }, "vd-ime-watch").start();
     }
 
-    /** 副屏上是否存在聚焦且可编辑的节点（判断用户是不是点在了输入框上）。 */
-    private boolean findFocusedEditableOnDisplay(int displayId) {
+    /** 副屏上聚焦且可编辑的节点（判断用户是否点在输入框上），返回其屏幕坐标供重放点击。 */
+    private android.view.accessibility.AccessibilityNodeInfo findFocusedEditableNode(int displayId) {
         MainAccessibilityService service = MainApplication.getInstance().getService();
-        if (service == null || !service.isEnabled()) return false;
+        if (service == null || !service.isEnabled()) return null;
         try {
             android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
                     service.getWindowsOnAllDisplays();
-            if (all == null) return false;
+            if (all == null) return null;
             for (int i = 0; i < all.size(); i++) {
                 if (all.keyAt(i) != displayId) continue;
                 java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = all.valueAt(i);
                 if (windows == null) continue;
                 for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
                     android.view.accessibility.AccessibilityNodeInfo root = window.getRoot();
-                    if (root != null && findFocusedEditable(root, 0) != null) return true;
+                    if (root == null) continue;
+                    android.view.accessibility.AccessibilityNodeInfo found = findFocusedEditable(root, 0);
+                    if (found != null) return found;
                 }
             }
         } catch (Throwable ignored) {
         }
-        return false;
+        return null;
     }
 
     /** 深度优先找"聚焦且可编辑"的节点。 */
@@ -310,29 +343,42 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         return null;
     }
 
-    /**
-     * 弹键盘修复：force-stop 输入法进程清掉虚拟屏上卡死的 IME 状态，
-     * 服务重启后重放最后一次点击位置，让系统重新走一次完整的焦点切换 + 弹出流程；
-     * 没弹出来就再点一次，最多两轮。
-     */
+    /** 手动兜底：优先重放最后一次点击位置，位置无效时用聚焦输入框的坐标。 */
     private void rescueIme() {
         int displayId = attachedDisplayId;
         if (displayId <= 0) {
             Toast.makeText(this, "副屏还没就绪", Toast.LENGTH_SHORT).show();
             return;
         }
-        final int tapX = lastTapX;
-        final int tapY = lastTapY;
         Toast.makeText(this, "正在重置输入法…", Toast.LENGTH_SHORT).show();
-        new Thread(() -> runImeRescue(displayId, tapX, tapY), "vd-ime").start();
+        new Thread(() -> {
+            int x = lastTapX;
+            int y = lastTapY;
+            if (x < 0 || y < 0) {
+                android.view.accessibility.AccessibilityNodeInfo focused = findFocusedEditableNode(displayId);
+                if (focused != null) {
+                    android.graphics.Rect bounds = new android.graphics.Rect();
+                    focused.getBoundsInScreen(bounds);
+                    focused.recycle();
+                    if (!bounds.isEmpty()) {
+                        x = bounds.centerX();
+                        y = bounds.centerY();
+                    }
+                }
+            }
+            boolean ok = runImeRescue(displayId, x, y);
+            mainHandler.post(() -> Toast.makeText(this,
+                    ok ? "键盘已弹出" : "仍未弹出：再点一下输入框重试；反复失败可重启副屏",
+                    Toast.LENGTH_LONG).show());
+        }, "vd-ime").start();
     }
 
-    /** 修复核心：重启输入法进程 → 重放点击触发弹出 → 轮询确认（dumpsys 权威信号），未弹再重放一轮。 */
-    private void runImeRescue(int displayId, int tapX, int tapY) {
+    /** 修复核心：重启输入法进程 → 重放点击触发弹出 → 轮询确认（dumpsys 权威信号），未弹再重放一轮。返回是否成功。 */
+    private boolean runImeRescue(int displayId, int tapX, int tapY) {
         String imePackage = ShizukuVirtualDisplayManager.restartImeService();
         if (imePackage == null) {
             mainHandler.post(() -> Toast.makeText(this, "重置失败：拿不到当前输入法", Toast.LENGTH_SHORT).show());
-            return;
+            return false;
         }
         // force-stop 后 IME 是惰性启动：重放点击才会拉起进程、绑定并显示，直接轮询确认
         try {
@@ -358,10 +404,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             } catch (InterruptedException ignored) {
             }
         }
-        boolean finalShown = shown;
-        mainHandler.post(() -> Toast.makeText(this,
-                finalShown ? "键盘已弹出" : "仍未弹出：再点一下输入框重试；反复失败可重启副屏",
-                Toast.LENGTH_LONG).show());
+        return shown;
     }
 
     /**
@@ -455,6 +498,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        watchStopped = true;
         if (session != null) session.setFrameListener(null);
         if (lastBitmap != null && !lastBitmap.isRecycled()) lastBitmap.recycle();
         lastBitmap = null;
