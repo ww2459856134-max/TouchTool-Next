@@ -107,8 +107,8 @@ public class VirtualFloatController {
         params.gravity = Gravity.TOP | Gravity.START;
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
-        overhangX = Math.round(service.getResources().getDisplayMetrics().density * 66);
-        overhangY = Math.round(service.getResources().getDisplayMetrics().density * 38);
+        overhangX = Math.round(service.getResources().getDisplayMetrics().density * 36);
+        overhangY = Math.round(service.getResources().getDisplayMetrics().density * 36);
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
         defaultPicW = w;
@@ -131,15 +131,6 @@ public class VirtualFloatController {
         bindDrag(rootView.findViewById(R.id.titleBar), true);
         bindDrag(rootView.findViewById(R.id.floatBall), false);
         bindResize(rootView.findViewById(R.id.btnResize));
-        // ↻ 一键恢复默认大小与位置
-        rootView.findViewById(R.id.btnReset).setOnClickListener(v -> {
-            WindowManager.LayoutParams p = (WindowManager.LayoutParams) rootView.getLayoutParams();
-            p.width = defaultPicW + overhangX;
-            p.height = Math.round(defaultPicW * (float) session.height / Math.max(1, session.width)) + overhangY;
-            p.x = defaultX;
-            p.y = defaultY;
-            windowManager.updateViewLayout(rootView, p);
-        });
         rootView.findViewById(R.id.btnMin).setOnClickListener(v -> setBallMode(true));
 
         rootView.findViewById(R.id.btnFBack).setOnClickListener(v -> pressKey(4));
