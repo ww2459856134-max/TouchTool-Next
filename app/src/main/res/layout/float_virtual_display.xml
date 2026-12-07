@@ -82,7 +82,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- 放大缩小把手：弧线样式，挂在窗口画面外的右下角 -->
+            <!-- 右下角缩放弧：挂在窗口画面外的右下角（根容器右/下留白外延区），不遮挡画面 -->
             <ImageView
                 android:id="@+id/btnResize"
                 android:layout_width="24dp"
