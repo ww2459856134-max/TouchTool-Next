@@ -255,6 +255,7 @@
     <string name="color_picker">颜色信息</string>
     <string name="running_log">任务日志</string>
     <string name="model_manager">模型管理</string>
+    <string name="virtual_display_tool">虚拟屏</string>
 
 
     <!-- 模型管理 -->

@@ -32,6 +32,7 @@ public class ToolView extends Fragment {
     public static final String TOOL_COLOR_PICKER = "color_picker";
     public static final String TOOL_RUNNING_LOG = "running_log";
     public static final String TOOL_MODEL_MANAGER = "model_manager";
+    public static final String TOOL_VIRTUAL_DISPLAY = "virtual_display";
 
     @Nullable
     @Override
@@ -45,6 +46,7 @@ public class ToolView extends Fragment {
         items.add(new ToolItem(TOOL_NODE_PICKER, R.drawable.icon_widgets, R.string.node_picker));
         items.add(new ToolItem(TOOL_COLOR_PICKER, R.drawable.icon_palette, R.string.color_picker));
         items.add(new ToolItem(TOOL_RUNNING_LOG, R.drawable.icon_draw, R.string.running_log));
+        items.add(new ToolItem(TOOL_VIRTUAL_DISPLAY, R.drawable.icon_virtual_display, R.string.virtual_display_tool));
 
         ToolViewAdapter adapter = new ToolViewAdapter(items);
         binding.toolList.setAdapter(adapter);
@@ -74,6 +76,7 @@ public class ToolView extends Fragment {
             case TOOL_NODE_PICKER -> new NodePickerPreview(context, null, null).show();
             case TOOL_COLOR_PICKER -> new ColorPickerPreview(context, null, new PinColor.ColorInfo(0, 0, 0)).show();
             case TOOL_RUNNING_LOG -> new LogFloatView(context).show();
+            case TOOL_VIRTUAL_DISPLAY -> context.startActivity(new android.content.Intent(context, top.bogey.touch_tool.ui.display.VirtualDisplayActivity.class));
         }
     }
 }

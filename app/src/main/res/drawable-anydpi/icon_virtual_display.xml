@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 虚拟屏：主屏 + 副屏双设备 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 副屏（后） -->
+    <path
+        android:fillColor="#FF495A7B"
+        android:pathData="M15,2H7C5.9,2 5,2.9 5,4v9c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V4C17,2.9 16.1,2 15,2zM15,13H7V4h8V13z" />
+    <!-- 主屏（前，带 HOME 条） -->
+    <path
+        android:fillColor="#FF495A7B"
+        android:pathData="M19,7H11C9.9,7 9,7.9 9,9v11c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V9C21,7.9 20.1,7 19,7zM19,20H11V9h8V20zM17.5,18h-5v1.2h5V18z" />
+</vector>
