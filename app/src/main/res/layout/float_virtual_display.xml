@@ -59,16 +59,18 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- 右下角拉伸把手：按住拖拽调整悬浮窗大小 -->
+            <!-- 右下角拉伸把手：白色小圆点（同贴图参考样式），按住拖拽调整悬浮窗大小 -->
             <TextView
                 android:id="@+id/btnResize"
-                android:layout_width="22dp"
-                android:layout_height="22dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:layout_gravity="end|bottom"
+                android:layout_margin="5dp"
+                android:background="@drawable/bg_float_handle"
                 android:gravity="center"
-                android:textSize="12sp"
+                android:textSize="10sp"
                 android:textColor="#66333333"
-                android:text="◢" />
+                android:text="•" />
         </FrameLayout>
 
         <LinearLayout
