@@ -118,6 +118,7 @@ public class VirtualFloatService extends android.app.Service {
 
         bindDrag(rootView.findViewById(R.id.titleBar), true);
         bindDrag(rootView.findViewById(R.id.floatBall), false);
+        bindResize(rootView.findViewById(R.id.btnResize));
         rootView.findViewById(R.id.btnMin).setOnClickListener(v -> setBallMode(true));
 
         rootView.findViewById(R.id.btnFBack).setOnClickListener(v -> pressKey(4));
@@ -193,6 +194,46 @@ public class VirtualFloatService extends android.app.Service {
                             setBallMode(false);
                         }
                     }
+                    return true;
+                }
+                default -> {
+                    return false;
+                }
+            }
+        });
+    }
+
+    /**
+     * 右下角拉伸调大小：按住把手拖拽改变窗口宽高，高按副屏比例联动（保持比例不失真）。
+     * 下限 120dp 宽，上限 92% 屏宽。画面 buffer 分辨率不变，只是缩放显示，
+     * 触摸按视图实际尺寸线性映射，天然适配任意窗口大小。
+     */
+    private void bindResize(View handle) {
+        handle.setOnTouchListener((v, event) -> {
+            if (rootView == null) return false;
+            WindowManager.LayoutParams params = (WindowManager.LayoutParams) rootView.getLayoutParams();
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN -> {
+                    v.setTag(new float[]{event.getRawX(), event.getRawY(), params.width, params.height});
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE -> {
+                    float[] o = (float[]) v.getTag();
+                    if (o == null) return false;
+                    int screenW = getResources().getDisplayMetrics().widthPixels;
+                    float ratio = (float) session.height / Math.max(1, session.width);
+                    int w = Math.round(o[2] + event.getRawX() - o[0]);
+                    int min = Math.round(getResources().getDisplayMetrics().density * 120);
+                    int max = Math.round(screenW * 0.92f);
+                    w = Math.max(min, Math.min(max, w));
+                    int h = Math.round(w * ratio);
+                    params.width = w;
+                    params.height = h;
+                    windowManager.updateViewLayout(rootView, params);
+                    return true;
+                }
+                case MotionEvent.ACTION_UP -> {
+                    v.setTag(null);
                     return true;
                 }
                 default -> {

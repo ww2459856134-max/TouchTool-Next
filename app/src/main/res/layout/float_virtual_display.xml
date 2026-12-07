@@ -41,11 +41,27 @@
                 android:text="—" />
         </LinearLayout>
 
-        <TextureView
-            android:id="@+id/textureFloat"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1">
+
+            <TextureView
+                android:id="@+id/textureFloat"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <!-- 右下角拉伸把手：按住拖拽调整悬浮窗大小 -->
+            <TextView
+                android:id="@+id/btnResize"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="end|bottom"
+                android:gravity="center"
+                android:textSize="12sp"
+                android:textColor="#AAFFFFFF"
+                android:text="◢" />
+        </FrameLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
