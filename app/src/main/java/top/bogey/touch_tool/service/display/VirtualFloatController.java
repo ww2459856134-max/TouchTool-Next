@@ -103,7 +103,7 @@ public class VirtualFloatController {
         params.gravity = Gravity.TOP | Gravity.START;
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
-        overhang = Math.round(service.getResources().getDisplayMetrics().density * 24);
+        overhang = Math.round(service.getResources().getDisplayMetrics().density * 36);
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
         // 窗口总尺寸 = 画面 + 右/下外延（缩放弧挂在外面）
