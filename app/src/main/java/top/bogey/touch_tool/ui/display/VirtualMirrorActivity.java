@@ -129,6 +129,13 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
             return v.onApplyWindowInsets(insets);
         });
+        // AQ3：预览画质档位切换（高清=原分辨率 buffer / 流畅=半分辨率省电）
+        findViewById(R.id.btnQuality).setOnClickListener(v -> {
+            boolean toHq = !top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get();
+            top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.set(toHq);
+            setupPreviewBuffer();
+            Toast.makeText(this, toHq ? "预览画质：高清" : "预览画质：流畅（更省电）", Toast.LENGTH_SHORT).show();
+        });
         // 悬浮窗模式：把画面缩成可拖动小窗（Service 会等本页退场后接管直渲 Surface）
         findViewById(R.id.btnFloat).setOnClickListener(v -> {
             int id = attachedDisplayId;
@@ -373,7 +380,13 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     /** 按真实副屏分辨率设置直渲 buffer 与 fitCenter 变换（建屏/附着后调用）。 */
     private void setupPreviewBuffer() {
         if (previewTexture == null || displayWidth <= 0) return;
-        previewTexture.setDefaultBufferSize(displayWidth, displayHeight);
+        // AQ3：画质档位——流畅档 buffer 减半（渲染更轻、帧率更稳），高清档原分辨率
+        int bw = displayWidth, bh = displayHeight;
+        if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
+            bw = Math.max(320, displayWidth / 2);
+            bh = Math.max(320, displayHeight / 2);
+        }
+        previewTexture.setDefaultBufferSize(bw, bh);
         applyFitTransform(imageView.getWidth(), imageView.getHeight());
         if (imageView.getWidth() == 0) {
             // 布局还没完成：等 layout 结束后用真实尺寸重算变换

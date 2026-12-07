@@ -134,6 +134,40 @@
                 android:textSize="11sp"
                 android:text="重启" />
 
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnQuality"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:paddingHorizontal="2dp"
+                android:textSize="11sp"
+                android:text="清晰度" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFps"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:paddingHorizontal="2dp"
+                android:textSize="11sp"
+                android:text="帧率" />
+
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnTarget"
                 style="?attr/materialButtonOutlinedStyle"

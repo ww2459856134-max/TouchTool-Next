@@ -228,6 +228,10 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             launch.setOnClickListener(v -> pickApp(session.displayId));
             item.findViewById(R.id.btnPreview).setOnClickListener(v -> openPreview(session.displayId));
             item.findViewById(R.id.btnRestart).setOnClickListener(v -> restartOne(session.displayId));
+            // AQ1：热调分辨率（换新尺寸 Surface 热替换，不重建屏）
+            item.findViewById(R.id.btnQuality).setOnClickListener(v -> showResizeDialog(session));
+            // AQ4：副屏独立帧率
+            item.findViewById(R.id.btnFps).setOnClickListener(v -> showFpsDialog(session));
             // 切换任务目标屏：识别/点击/截图整体路由到该副屏；再点一次切回主屏
             MaterialButton target = item.findViewById(R.id.btnTarget);
             int currentTarget = top.bogey.touch_tool.bean.save.setting.SettingSaver.TARGET_DISPLAY_ID.get();
@@ -249,6 +253,60 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             });
             sessionBox.addView(item);
         }
+    }
+
+    /** AQ1：热调分辨率对话框——虚拟屏尺寸跟随 Surface，热替换不重建屏；DPI 无热改通道保持原值。 */
+    private void showResizeDialog(ShizukuVirtualDisplayManager.Session session) {
+        android.widget.EditText et = new android.widget.EditText(this);
+        et.setSingleLine(true);
+        et.setText(session.width + "x" + session.height);
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("调清晰度：副屏 #" + session.displayId)
+                .setMessage("输入新分辨率（宽x高），热切换不闪退。DPI 保持原值；正在预览的页面会断流，重进预览即可恢复。")
+                .setView(et)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("应用", (d, w) -> {
+                    String s = et.getText().toString().trim().toLowerCase();
+                    if (!s.matches("\\d+x\\d+")) {
+                        toast("格式不对：填 宽x高");
+                        return;
+                    }
+                    int nw = Integer.parseInt(s.split("x")[0]);
+                    int nh = Integer.parseInt(s.split("x")[1]);
+                    if (nw < 120 || nh < 120 || nw > 4096 || nh > 4096) {
+                        toast("数值超出范围（120~4096）");
+                        return;
+                    }
+                    ShizukuVirtualDisplayManager.async(this, (ok, error) -> {
+                        if (error != null || Boolean.FALSE.equals(ok)) {
+                            toast("热调失败：" + (error == null ? "未知错误" : error));
+                        } else {
+                            toast("已切换为 " + nw + "×" + nh + "（DPI " + session.dpi + " 不变）");
+                        }
+                        refresh();
+                    }, () -> {
+                        String err = session.mirror.resizeTo(nw, nh);
+                        return err == null || err.isEmpty();
+                    });
+                })
+                .show();
+    }
+
+    /** AQ4：副屏独立帧率——挂机屏 30 省电，操作屏 120 流畅，互不拖累。 */
+    private void showFpsDialog(ShizukuVirtualDisplayManager.Session session) {
+        String[] options = {"不限（120）", "90 fps", "60 fps", "30 fps", "15 fps（最省电）"};
+        int[] values = {0, 90, 60, 30, 15};
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) if (values[i] == session.mirror.getFpsCap()) checked = i;
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("副屏 #" + session.displayId + " 帧率")
+                .setSingleChoiceItems(options, checked, (d, which) -> {
+                    session.mirror.setFpsCap(values[which]);
+                    toast("副屏 #" + session.displayId + " 帧率已设为 " + (values[which] == 0 ? "不限" : values[which] + " fps"));
+                    d.dismiss();
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     /** 自定义分辨率：宽/高/密度 + 横竖屏方向，创建过自动记档，可单条删除。 */
@@ -287,6 +345,38 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         etDpi.setHint("密度 DPI（常用 300~440）");
         etDpi.setText("320");
         box.addView(etDpi);
+
+        // AQ2：DPI 微调滑条——同分辨率下 DPI 越低界面元素越小越精细（越"清晰"）
+        android.widget.LinearLayout dpiRow = new android.widget.LinearLayout(this);
+        dpiRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        android.widget.SeekBar dpiBar = new android.widget.SeekBar(this);
+        dpiBar.setMax(480 - 120);
+        dpiBar.setProgress(320 - 120);
+        android.widget.TextView dpiLabel = new android.widget.TextView(this);
+        dpiLabel.setText("密度 320");
+        dpiLabel.setMinWidth((int) (getResources().getDisplayMetrics().density * 70));
+        android.widget.LinearLayout.LayoutParams blp =
+                new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.leftMargin = pad / 2;
+        dpiRow.addView(dpiLabel);
+        dpiRow.addView(dpiBar, blp);
+        dpiBar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) {
+                int dpi = 120 + progress;
+                dpiLabel.setText("密度 " + dpi);
+                if (fromUser) etDpi.setText(String.valueOf(dpi));
+            }
+
+            @Override
+            public void onStartTrackingTouch(android.widget.SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(android.widget.SeekBar bar) {
+            }
+        });
+        box.addView(dpiRow);
 
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                 .setTitle("自定义副屏分辨率")

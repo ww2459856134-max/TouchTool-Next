@@ -286,13 +286,29 @@ public class VirtualFloatController {
         @Override
         public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int width, int height) {
             previewTexture = st;
-            if (session != null) st.setDefaultBufferSize(session.width, session.height);
+            if (session != null) {
+                // AQ3：画质档位——流畅档 buffer 减半，省电帧率优先
+                int bw = session.width, bh = session.height;
+                if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
+                    bw = Math.max(320, session.width / 2);
+                    bh = Math.max(320, session.height / 2);
+                }
+                st.setDefaultBufferSize(bw, bh);
+            }
             attachSurface();
         }
 
         @Override
         public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int width, int height) {
-            if (session != null) st.setDefaultBufferSize(session.width, session.height);
+            if (session != null) {
+                // AQ3：画质档位——流畅档 buffer 减半，省电帧率优先
+                int bw = session.width, bh = session.height;
+                if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
+                    bw = Math.max(320, session.width / 2);
+                    bh = Math.max(320, session.height / 2);
+                }
+                st.setDefaultBufferSize(bw, bh);
+            }
         }
 
         @Override

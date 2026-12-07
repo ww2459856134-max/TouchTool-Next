@@ -67,6 +67,24 @@ public class MirrorDisplaySession {
         this.maxFps = Math.max(1, fps);
     }
 
+    /** AQ4：副屏独立帧率上限（0=不限）。作用于合成提示与预览/缓存节流。 */
+    private volatile int fpsCap = 0;
+
+    /** 设置本副屏帧率上限：同时提示合成器按该帧率跑，并约束预览/缓存节流。 */
+    public void setFpsCap(int fps) {
+        fpsCap = Math.max(0, fps);
+        try {
+            if (readerSurface != null && fpsCap > 0) {
+                readerSurface.setFrameRate(fpsCap, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public int getFpsCap() {
+        return fpsCap;
+    }
+
     public void setFrameListener(FrameListener frameListener) {
         this.listener = frameListener;
     }
@@ -249,8 +267,10 @@ public class MirrorDisplaySession {
                         return;
                     }
                     long now = System.currentTimeMillis();
-                    // 预览限速：有监听者用 maxFps；无监听者恒 10fps（缓存足够用）
-                    int minInterval = 1000 / Math.max(1, current != null ? maxFps : 10);
+                    // 预览限速：有监听者用 maxFps（受 fpsCap 约束）；无监听者恒 10fps（缓存足够用）
+                    int effectiveFps = current != null ? maxFps : 10;
+                    if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
+                    int minInterval = 1000 / Math.max(1, effectiveFps);
                     if (now - lastFrameTs < minInterval) return;
                     // 快照拷贝与预览帧率解耦：全屏 ARGB 软件拷贝约 12MB，
                     // 跟着预览 90fps 跑会吃掉 ~1GB/s 内存带宽并造成 GC 抖动；
@@ -279,6 +299,97 @@ public class MirrorDisplaySession {
         } catch (Throwable throwable) {
             if (listener != null) listener.onError(String.valueOf(throwable));
             releaseQuietly();
+        }
+    }
+
+    /**
+     * AQ1：热改虚拟屏分辨率——虚拟屏尺寸跟随输出 Surface 的 buffer 尺寸，
+     * 新建目标尺寸 ImageReader 后走 switchSurface 热替换即可，不销毁屏、应用不闪退。
+     * DPI 无热改通道（建屏配置里固定），保持原值。必须在后台线程调用。
+     * 返回空串表示成功，否则为错误信息。
+     */
+    public String resizeTo(int newW, int newH) {
+        if (displayId <= 0 || !running) return "display 未创建";
+        if (newW < 120 || newH < 120 || newW > 4096 || newH > 4096) return "分辨率超出范围";
+        if (newW == width && newH == height) return "";
+        ImageReader oldReader = imageReader;
+        Surface oldReaderSurface = readerSurface;
+        try {
+            ImageReader newReader;
+            boolean hw = android.os.Build.VERSION.SDK_INT >= 29;
+            if (hw) {
+                try {
+                    newReader = ImageReader.newInstance(newW, newH, PixelFormat.RGBA_8888, 4,
+                            android.hardware.HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE);
+                } catch (Throwable throwable) {
+                    hw = false;
+                    newReader = ImageReader.newInstance(newW, newH, PixelFormat.RGBA_8888, 2);
+                }
+            } else {
+                newReader = ImageReader.newInstance(newW, newH, PixelFormat.RGBA_8888, 2);
+            }
+            hardwareBuffers = hw;
+            Surface newSurface = newReader.getSurface();
+            try {
+                newSurface.setFrameRate(fpsCap > 0 ? fpsCap : 120.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            } catch (Throwable ignored) {
+            }
+            String err = switchSurface(newSurface);
+            if (err != null && !err.isEmpty()) {
+                try {
+                    newReader.close();
+                } catch (Throwable ignored) {
+                }
+                return "热切换失败：" + err;
+            }
+            // 切换成功：新 reader 接管监听，旧 reader 退役
+            imageReader = newReader;
+            readerSurface = newSurface;
+            if (callbackThread != null) {
+                newReader.setOnImageAvailableListener(reader -> {
+                    Image image = null;
+                    try {
+                        image = reader.acquireLatestImage();
+                        if (image == null || !running) return;
+                        FrameListener current = listener;
+                        boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
+                        if (current == null && !target) return;
+                        long now = System.currentTimeMillis();
+                        int effectiveFps = current != null ? maxFps : 10;
+                        if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
+                        int minInterval = 1000 / Math.max(1, effectiveFps);
+                        if (now - lastFrameTs < minInterval) return;
+                        boolean needCache = target && now - lastCacheTs >= 100L;
+                        Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
+                        if (bitmap == null) return;
+                        frameCount++;
+                        lastFrameTs = now;
+                        if (needCache) {
+                            lastCacheTs = now;
+                            Bitmap snapshot = copySnapshot(bitmap);
+                            if (snapshot != null) lastFrameCache = snapshot;
+                        }
+                        if (current != null) current.onFrame(bitmap, now);
+                    } catch (Throwable throwable) {
+                        if (listener != null) listener.onError(throwable.getMessage());
+                    } finally {
+                        if (image != null) image.close();
+                    }
+                }, new Handler(callbackThread.getLooper()));
+            }
+            width = newW;
+            height = newH;
+            try {
+                if (oldReader != null) oldReader.close();
+            } catch (Throwable ignored) {
+            }
+            frameCount = 0;
+            return "";
+        } catch (Throwable throwable) {
+            // 失败回滚引用
+            imageReader = oldReader;
+            readerSurface = oldReaderSurface;
+            return String.valueOf(throwable);
         }
     }
 
