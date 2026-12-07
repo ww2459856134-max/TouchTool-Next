@@ -80,10 +80,6 @@
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
-        <service
-            android:name=".service.display.VirtualFloatService"
-            android:exported="false" />
-
         <receiver
             android:name=".ui.display.VirtualDisplayActionReceiver"
             android:exported="false" />

@@ -133,7 +133,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         findViewById(R.id.btnFloat).setOnClickListener(v -> {
             int id = attachedDisplayId;
             if (id <= 0) return;
-            if (top.bogey.touch_tool.service.display.VirtualFloatService.start(this, id)) finish();
+            if (top.bogey.touch_tool.service.display.VirtualFloatController.show(id)) finish();
         });
         findViewById(R.id.btnClose).setOnClickListener(v -> {
             if (attachedDisplayId > 0) {

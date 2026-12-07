@@ -202,9 +202,25 @@ public class MainAccessibilityService extends AccessibilityService {
         MainApplication.getInstance().setService(this);
     }
 
+    /** 副屏悬浮窗（贴图通道）：懒创建，随无障碍服务生死 */
+    private top.bogey.touch_tool.service.display.VirtualFloatController virtualFloat;
+
+    public void showVirtualFloat(int displayId) {
+        if (virtualFloat == null) virtualFloat = new top.bogey.touch_tool.service.display.VirtualFloatController(this);
+        virtualFloat.attach(displayId);
+    }
+
+    public void hideVirtualFloat() {
+        if (virtualFloat != null) virtualFloat.dismiss();
+    }
+
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (virtualFloat != null) {
+            virtualFloat.dismiss();
+            virtualFloat = null;
+        }
         connected.setValue(false);
         setEnabled(false);
         MainApplication.getInstance().setService(null);

@@ -1,13 +1,10 @@
 package top.bogey.touch_tool.service.display;
 
 import android.annotation.SuppressLint;
-import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.graphics.SurfaceTexture;
-import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.TextureView;
@@ -19,19 +16,19 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 
+import top.bogey.touch_tool.MainApplication;
 import top.bogey.touch_tool.R;
+import top.bogey.touch_tool.service.MainAccessibilityService;
 
 /**
- * 副屏悬浮窗（方案A第一期）：把副屏画面缩成主屏上的可拖动小窗，
- * 复用直渲通道（TextureView SurfaceTexture + switchSurface）和触摸注入，
- * 主屏刷视频/聊天时副屏在角落飘着，点它直接操作副屏。
- * 标题栏双击（或点「—」）收成小球（只显示帧数），点小球展开。
+ * 副屏悬浮窗（贴图样式）：挂在无障碍服务的 TYPE_ACCESSIBILITY_OVERLAY 上，
+ * 与自动化 App 的「贴图到屏幕上」同一实现——免「显示在应用上层」权限、层级更高。
+ * 白色圆角卡片，右上角收起/关闭，可拖动、右下角拉伸调大小，收起为帧数小球。
  */
-public class VirtualFloatService extends android.app.Service {
-    private static final String TAG_DISPLAY_ID = "displayId";
-
+public class VirtualFloatController {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
+    private final MainAccessibilityService service;
     private WindowManager windowManager;
     private View rootView;
     private TextureView texture;
@@ -47,61 +44,64 @@ public class VirtualFloatService extends android.app.Service {
     private long lastTitleTap = 0L;
     private long lastMoveTs = 0L;
 
-    /** 悬浮窗模式入口：无悬浮窗权限时跳系统设置并返回 false。 */
-    public static boolean start(android.content.Context context, int displayId) {
+    public VirtualFloatController(MainAccessibilityService service) {
+        this.service = service;
+        windowManager = service.getSystemService(WindowManager.class);
+    }
+
+    /** 显示悬浮窗：依赖无障碍服务（贴图通道），未开启时提示并返回 false。 */
+    public static boolean show(int displayId) {
         if (displayId <= 0) return false;
-        if (!Settings.canDrawOverlays(context)) {
-            Toast.makeText(context, "需要「显示在应用上层」权限，请在设置中授权 TouchTool", Toast.LENGTH_LONG).show();
-            try {
-                context.startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:" + context.getPackageName())));
-            } catch (Exception ignored) {
-            }
+        MainAccessibilityService service = MainApplication.getInstance().getService();
+        if (service == null) {
+            Toast.makeText(MainApplication.getInstance(), "需要先开启无障碍服务（贴图悬浮窗走无障碍通道）", Toast.LENGTH_LONG).show();
             return false;
         }
-        Intent intent = new Intent(context, VirtualFloatService.class);
-        intent.putExtra(TAG_DISPLAY_ID, displayId);
-        context.startService(intent);
+        service.showVirtualFloat(displayId);
         return true;
     }
 
-    @Override
-    public void onCreate() {
-        super.onCreate();
-        windowManager = getSystemService(WindowManager.class);
-    }
-
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent == null || intent.getIntExtra(TAG_DISPLAY_ID, -1) <= 0) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-        int id = intent.getIntExtra(TAG_DISPLAY_ID, -1);
-        ShizukuVirtualDisplayManager.Session attached = ShizukuVirtualDisplayManager.getSession(id);
+    public void attach(int displayId) {
+        ShizukuVirtualDisplayManager.Session attached = ShizukuVirtualDisplayManager.getSession(displayId);
         if (attached == null) {
-            Toast.makeText(this, "虚拟屏 #" + id + " 不存在或已关闭", Toast.LENGTH_SHORT).show();
-            stopSelf();
-            return START_NOT_STICKY;
+            Toast.makeText(service, "虚拟屏 #" + displayId + " 不存在或已关闭", Toast.LENGTH_SHORT).show();
+            return;
         }
         if (rootView != null) detachSurface();
-        displayId = id;
+        this.displayId = displayId;
         session = attached;
         if (rootView == null) buildWindow();
         // 预览页 finish 时会把输出切回 ImageReader，稍等它收尾再切到悬浮窗，避免抢 Surface
         mainHandler.postDelayed(this::attachSurface, 600L);
-        return START_NOT_STICKY;
+    }
+
+    public void dismiss() {
+        mainHandler.removeCallbacksAndMessages(null);
+        try {
+            detachSurface();
+        } catch (Exception ignored) {
+        }
+        if (rootView != null && windowManager != null) {
+            try {
+                windowManager.removeView(rootView);
+            } catch (Exception ignored) {
+            }
+            rootView = null;
+        }
+        session = null;
+        displayId = -1;
     }
 
     @SuppressLint("InflateParams")
     private void buildWindow() {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams();
-        params.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        // 贴图通道：无障碍 overlay，免悬浮窗权限，层级高于普通应用窗口
+        params.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
         params.format = PixelFormat.RGBA_8888;
         params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         params.gravity = Gravity.TOP | Gravity.START;
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int screenH = getResources().getDisplayMetrics().heightPixels;
+        int screenW = service.getResources().getDisplayMetrics().widthPixels;
+        int screenH = service.getResources().getDisplayMetrics().heightPixels;
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
         params.width = w;
@@ -109,8 +109,8 @@ public class VirtualFloatService extends android.app.Service {
         params.x = screenW - w - 24;
         params.y = Math.round(screenH * 0.18f);
 
-        rootView = android.view.LayoutInflater.from(this).inflate(R.layout.float_virtual_display, null);
-        // 画面跟随卡片圆角裁剪（贴图参考样式：白色圆角窗口）
+        rootView = android.view.LayoutInflater.from(service).inflate(R.layout.float_virtual_display, null);
+        // 画面跟随卡片圆角裁剪（白色圆角窗口样式）
         rootView.setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
         titleView = rootView.findViewById(R.id.txtFloatTitle);
@@ -126,10 +126,10 @@ public class VirtualFloatService extends android.app.Service {
         rootView.findViewById(R.id.btnFBack).setOnClickListener(v -> pressKey(4));
         // 副屏没有系统桌面（MIUI 桌面单实例钉死主屏），主页打开自家副屏桌面
         rootView.findViewById(R.id.btnFHome).setOnClickListener(v -> new Thread(() -> ShizukuVirtualDisplayManager.run(
-                "am start --display " + displayId + " -f 0x18000000 -n " + getPackageName()
+                "am start --display " + displayId + " -f 0x18000000 -n " + service.getPackageName()
                         + "/" + top.bogey.touch_tool.ui.display.VirtualHomeActivity.class.getName()
                         + " --ei displayId " + displayId), "vd-float-home").start());
-        rootView.findViewById(R.id.btnFClose).setOnClickListener(v -> stopSelf());
+        rootView.findViewById(R.id.btnFClose).setOnClickListener(v -> service.hideVirtualFloat());
 
         windowManager.addView(rootView, params);
         startStatusTick();
@@ -147,7 +147,7 @@ public class VirtualFloatService extends android.app.Service {
             params.width = WindowManager.LayoutParams.WRAP_CONTENT;
             params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         } else {
-            int screenW = getResources().getDisplayMetrics().widthPixels;
+            int screenW = service.getResources().getDisplayMetrics().widthPixels;
             int w = Math.round(screenW * 0.42f);
             params.width = w;
             params.height = Math.round(w * (float) session.height / Math.max(1, session.width));
@@ -207,8 +207,7 @@ public class VirtualFloatService extends android.app.Service {
 
     /**
      * 右下角拉伸调大小：按住把手拖拽改变窗口宽高，高按副屏比例联动（保持比例不失真）。
-     * 下限 120dp 宽，上限 92% 屏宽。画面 buffer 分辨率不变，只是缩放显示，
-     * 触摸按视图实际尺寸线性映射，天然适配任意窗口大小。
+     * 画面 buffer 分辨率不变，只是缩放显示，触摸按视图实际尺寸线性映射，天然适配任意大小。
      */
     private void bindResize(View handle) {
         handle.setOnTouchListener((v, event) -> {
@@ -222,15 +221,14 @@ public class VirtualFloatService extends android.app.Service {
                 case MotionEvent.ACTION_MOVE -> {
                     float[] o = (float[]) v.getTag();
                     if (o == null) return false;
-                    int screenW = getResources().getDisplayMetrics().widthPixels;
+                    int screenW = service.getResources().getDisplayMetrics().widthPixels;
                     float ratio = (float) session.height / Math.max(1, session.width);
                     int w = Math.round(o[2] + event.getRawX() - o[0]);
-                    int min = Math.round(getResources().getDisplayMetrics().density * 120);
+                    int min = Math.round(service.getResources().getDisplayMetrics().density * 120);
                     int max = Math.round(screenW * 0.92f);
                     w = Math.max(min, Math.min(max, w));
-                    int h = Math.round(w * ratio);
                     params.width = w;
-                    params.height = h;
+                    params.height = Math.round(w * ratio);
                     windowManager.updateViewLayout(rootView, params);
                     return true;
                 }
@@ -352,29 +350,5 @@ public class VirtualFloatService extends android.app.Service {
         int id = displayId;
         if (id <= 0) return;
         new Thread(() -> ShizukuVirtualDisplayManager.pressKey(id, keyCode), "vd-float-key").start();
-    }
-
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        mainHandler.removeCallbacksAndMessages(null);
-        try {
-            detachSurface();
-        } catch (Exception ignored) {
-        }
-        if (rootView != null && windowManager != null) {
-            try {
-                windowManager.removeView(rootView);
-            } catch (Exception ignored) {
-            }
-            rootView = null;
-        }
-        session = null;
-        displayId = -1;
-    }
-
-    @Override
-    public android.os.IBinder onBind(Intent intent) {
-        return null;
     }
 }
