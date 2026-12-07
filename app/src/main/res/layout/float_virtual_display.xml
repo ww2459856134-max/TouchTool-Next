@@ -82,15 +82,37 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- 右下角缩放弧：挂在窗口画面外的右下角（根容器右/下留白外延区），不遮挡画面 -->
-            <ImageView
-                android:id="@+id/btnResize"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+            <!-- 白色胶囊工具条：挂在窗口画面外的右下角，⛶ 调大小 / ↻ 恢复默认 -->
+            <LinearLayout
+                android:id="@+id/floatTools"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_gravity="end|bottom"
-                android:padding="2dp"
-                android:src="@drawable/ic_float_arc"
-                android:contentDescription="调整大小" />
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:background="@drawable/bg_float_pill"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp">
+
+                <ImageView
+                    android:id="@+id/btnResize"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:padding="3dp"
+                    android:src="@drawable/ic_float_expand"
+                    android:contentDescription="调整大小" />
+
+                <ImageView
+                    android:id="@+id/btnReset"
+                    android:layout_width="26dp"
+                    android:layout_height="26dp"
+                    android:layout_marginStart="4dp"
+                    android:padding="3dp"
+                    android:src="@drawable/ic_float_rotate"
+                    android:contentDescription="恢复默认大小位置" />
+            </LinearLayout>
         </FrameLayout>
     </LinearLayout>
 

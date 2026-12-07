@@ -42,8 +42,12 @@ public class VirtualFloatController {
     private boolean ballMode = false;
     private long lastTitleTap = 0L;
     private long lastMoveTs = 0L;
-    /** 把手外延区：窗口右/下侧留白，缩放弧挂在外面不遮挡画面 */
-    private int overhang = 0;
+    /** 把手工具条外延：窗口右/下侧透明留白，胶囊挂在画面外不遮挡 */
+    private int overhangX = 0;
+    private int overhangY = 0;
+    private int defaultX = 0;
+    private int defaultY = 0;
+    private int defaultPicW = 0;
 
     public VirtualFloatController(MainAccessibilityService service) {
         this.service = service;
@@ -103,14 +107,16 @@ public class VirtualFloatController {
         params.gravity = Gravity.TOP | Gravity.START;
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
-        overhang = Math.round(service.getResources().getDisplayMetrics().density * 36);
+        overhangX = Math.round(service.getResources().getDisplayMetrics().density * 66);
+        overhangY = Math.round(service.getResources().getDisplayMetrics().density * 38);
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
-        // 窗口总尺寸 = 画面 + 右/下外延（缩放弧挂在外面）
-        params.width = w + overhang;
-        params.height = h + overhang;
-        params.x = screenW - w - overhang - 24;
-        params.y = Math.round(screenH * 0.18f);
+        defaultPicW = w;
+        // 窗口总尺寸 = 画面 + 右/下外延（工具胶囊挂在外面）
+        params.width = w + overhangX;
+        params.height = h + overhangY;
+        defaultX = params.x = screenW - w - overhangX - 24;
+        defaultY = params.y = Math.round(screenH * 0.18f);
 
         rootView = android.view.LayoutInflater.from(service).inflate(R.layout.float_virtual_display, null);
         applyOverhang(rootView);
@@ -125,6 +131,15 @@ public class VirtualFloatController {
         bindDrag(rootView.findViewById(R.id.titleBar), true);
         bindDrag(rootView.findViewById(R.id.floatBall), false);
         bindResize(rootView.findViewById(R.id.btnResize));
+        // ↻ 一键恢复默认大小与位置
+        rootView.findViewById(R.id.btnReset).setOnClickListener(v -> {
+            WindowManager.LayoutParams p = (WindowManager.LayoutParams) rootView.getLayoutParams();
+            p.width = defaultPicW + overhangX;
+            p.height = Math.round(defaultPicW * (float) session.height / Math.max(1, session.width)) + overhangY;
+            p.x = defaultX;
+            p.y = defaultY;
+            windowManager.updateViewLayout(rootView, p);
+        });
         rootView.findViewById(R.id.btnMin).setOnClickListener(v -> setBallMode(true));
 
         rootView.findViewById(R.id.btnFBack).setOnClickListener(v -> pressKey(4));
@@ -141,7 +156,7 @@ public class VirtualFloatController {
 
     /** 右/下留白外延：画面缩在左上，缩放弧悬在右下角画面外。 */
     private void applyOverhang(View root) {
-        root.setPadding(0, 0, overhang, overhang);
+        root.setPadding(0, 0, overhangX, overhangY);
     }
 
     /** 收起/展开：小球模式隐藏完整窗口，只留圆形帧数球，窗口尺寸跟随切换。 */
@@ -162,8 +177,8 @@ public class VirtualFloatController {
             applyOverhang(rootView);
             int screenW = service.getResources().getDisplayMetrics().widthPixels;
             int w = Math.round(screenW * 0.42f);
-            params.width = w + overhang;
-            params.height = Math.round(w * (float) session.height / Math.max(1, session.width)) + overhang;
+            params.width = w + overhangX;
+            params.height = Math.round(w * (float) session.height / Math.max(1, session.width)) + overhangY;
         }
         windowManager.updateViewLayout(rootView, params);
     }
@@ -237,12 +252,12 @@ public class VirtualFloatController {
                     int screenW = service.getResources().getDisplayMetrics().widthPixels;
                     float ratio = (float) session.height / Math.max(1, session.width);
                     // params 含右/下外延：按画面宽计算，高按副屏比例联动
-                    int wPic = Math.round(o[2] + event.getRawX() - o[0]) - overhang;
+                    int wPic = Math.round(o[2] + event.getRawX() - o[0]) - overhangX;
                     int min = Math.round(service.getResources().getDisplayMetrics().density * 120);
                     int max = Math.round(screenW * 0.92f);
                     wPic = Math.max(min, Math.min(max, wPic));
-                    params.width = wPic + overhang;
-                    params.height = Math.round(wPic * ratio) + overhang;
+                    params.width = wPic + overhangX;
+                    params.height = Math.round(wPic * ratio) + overhangY;
                     windowManager.updateViewLayout(rootView, params);
                     return true;
                 }
