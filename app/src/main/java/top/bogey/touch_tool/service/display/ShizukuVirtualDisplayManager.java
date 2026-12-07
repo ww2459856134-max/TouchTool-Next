@@ -51,6 +51,33 @@ public class ShizukuVirtualDisplayManager {
     }
 
     private static final SettingSave<String> PRESET_SPECS = new SettingSave<>("VD_PRESET_SPECS", "");
+    /** 自定义分辨率存档：逗号分隔的 WxH/DPI 列表，创建过一次自动记档，最多 8 条。 */
+    private static final SettingSave<String> CUSTOM_SPECS = new SettingSave<>("VD_CUSTOM_SPECS", "");
+
+    /** 记住一条自定义分辨率（去重、上限 8 条，新的在前）。 */
+    public static void rememberCustom(String preset) {
+        if (preset == null || !preset.matches("\\d+x\\d+/\\d+")) return;
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>(java.util.Arrays.asList(CUSTOM_SPECS.get().split(",")));
+        set.remove(preset);
+        java.util.List<String> list = new ArrayList<>();
+        list.add(preset);
+        list.addAll(set);
+        while (list.size() > 8) list.remove(list.size() - 1);
+        CUSTOM_SPECS.set(String.join(",", list));
+    }
+
+    /** 已存档的自定义分辨率列表。 */
+    public static java.util.List<String> customSpecs() {
+        java.util.List<String> list = new ArrayList<>();
+        for (String s : CUSTOM_SPECS.get().split(",")) {
+            if (s.matches("\\d+x\\d+/\\d+")) list.add(s);
+        }
+        return list;
+    }
+
+    public static void clearCustomSpecs() {
+        CUSTOM_SPECS.set("");
+    }
     private static final SettingSave<String> PRESET_PACKAGES = new SettingSave<>("VD_PRESET_PACKAGES", "");
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());

@@ -80,6 +80,13 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                 showCustomPresetDialog();
                 return true;
             });
+            // 已存档的自定义分辨率：点击直接创建
+            for (String spec : ShizukuVirtualDisplayManager.customSpecs()) {
+                menu.getMenu().add("已存： " + spec.replace("/", " / ")).setOnMenuItemClickListener(it -> {
+                    create(spec);
+                    return true;
+                });
+            }
             menu.getMenu().add("多开（选应用批量建屏）").setOnMenuItemClickListener(item -> {
                 pickAppForAll();
                 return true;
@@ -282,7 +289,12 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                         return;
                     }
                     toast("自定义副屏：" + size + " / " + d2);
+                    ShizukuVirtualDisplayManager.rememberCustom(size + "/" + d2);
                     create(size + "/" + d2);
+                })
+                .setNeutralButton("清空存档", (d, w) -> {
+                    ShizukuVirtualDisplayManager.clearCustomSpecs();
+                    toast("已清空自定义分辨率存档");
                 })
                 .show();
     }
