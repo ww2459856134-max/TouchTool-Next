@@ -528,10 +528,6 @@ public class BlueprintView extends Fragment {
             menuItem.setChecked(z2);
             return true;
         }
-        if (itemId == R.id.taskVirtualDisplay) {
-            startActivity(new android.content.Intent(requireContext(), top.bogey.touch_tool.ui.display.VirtualDisplayActivity.class));
-            return true;
-        }
         if (itemId == R.id.taskRunBadge) {
             boolean checked = !SettingSaver.BLUEPRINT_RUN_BADGE.get();
             SettingSaver.BLUEPRINT_RUN_BADGE.set(checked);
