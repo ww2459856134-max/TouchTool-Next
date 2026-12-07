@@ -109,8 +109,9 @@ public class VirtualFloatController {
         params.y = Math.round(screenH * 0.18f);
 
         rootView = android.view.LayoutInflater.from(service).inflate(R.layout.float_virtual_display, null);
-        // 画面跟随卡片圆角裁剪（白色圆角窗口样式）
-        rootView.setClipToOutline(true);
+        // 圆角裁剪必须挂在带圆角背景的卡片层（rootView 无背景是矩形轮廓，
+        // 挂在根上时画面会把底部两个圆角盖成方角）
+        rootView.findViewById(R.id.contentBox).setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
 
         texture.setSurfaceTextureListener(directRenderListener);
