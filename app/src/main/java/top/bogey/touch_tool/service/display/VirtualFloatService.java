@@ -110,6 +110,8 @@ public class VirtualFloatService extends android.app.Service {
         params.y = Math.round(screenH * 0.18f);
 
         rootView = android.view.LayoutInflater.from(this).inflate(R.layout.float_virtual_display, null);
+        // 画面跟随卡片圆角裁剪（贴图参考样式：白色圆角窗口）
+        rootView.setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
         titleView = rootView.findViewById(R.id.txtFloatTitle);
 
