@@ -112,6 +112,20 @@
                 android:text="弹键盘" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFloat"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_weight="1"
+                android:minHeight="0dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:maxLines="1"
+                android:textSize="11sp"
+                android:letterSpacing="0"
+                android:text="悬浮窗" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnClose"
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="0dp"

@@ -129,6 +129,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
             return v.onApplyWindowInsets(insets);
         });
+        // 悬浮窗模式：把画面缩成可拖动小窗（Service 会等本页退场后接管直渲 Surface）
+        findViewById(R.id.btnFloat).setOnClickListener(v -> {
+            int id = attachedDisplayId;
+            if (id <= 0) return;
+            if (top.bogey.touch_tool.service.display.VirtualFloatService.start(this, id)) finish();
+        });
         findViewById(R.id.btnClose).setOnClickListener(v -> {
             if (attachedDisplayId > 0) {
                 new Thread(() -> ShizukuVirtualDisplayManager.closeDisplay(attachedDisplayId), "vd-stop").start();
