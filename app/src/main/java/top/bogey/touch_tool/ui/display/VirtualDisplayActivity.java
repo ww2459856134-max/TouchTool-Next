@@ -76,6 +76,10 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                 create(preset);
                 return true;
             });
+            menu.getMenu().add("自定义分辨率…").setOnMenuItemClickListener(item -> {
+                showCustomPresetDialog();
+                return true;
+            });
             menu.getMenu().add("多开（选应用批量建屏）").setOnMenuItemClickListener(item -> {
                 pickAppForAll();
                 return true;
@@ -240,8 +244,50 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         }
     }
 
-    private void create(String preset) {
-        txtCapabilityDetail.setText("正在创建副屏…");
+    /** 自定义分辨率：宽/高/密度三输入，格式与预设一致（WxH/DPI）。 */
+    private void showCustomPresetDialog() {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (getResources().getDisplayMetrics().density * 20);
+        box.setPadding(pad, pad, pad, 0);
+
+        android.widget.EditText etSize = new android.widget.EditText(this);
+        etSize.setSingleLine(true);
+        etSize.setHint("分辨率，如 1920x1080");
+        etSize.setText("1920x1080");
+        box.addView(etSize);
+
+        android.widget.EditText etDpi = new android.widget.EditText(this);
+        etDpi.setSingleLine(true);
+        etDpi.setHint("密度 DPI（常用 300~440）");
+        etDpi.setText("320");
+        box.addView(etDpi);
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("自定义副屏分辨率")
+                .setView(box)
+                .setNegativeButton("取消", null)
+                .setPositiveButton("创建", (d, w) -> {
+                    String size = etSize.getText().toString().trim().toLowerCase();
+                    String dpi = etDpi.getText().toString().trim();
+                    if (!size.matches("\\d+x\\d+") || !dpi.matches("\\d+")) {
+                        toast("格式不对：分辨率填 宽x高，DPI 填数字");
+                        return;
+                    }
+                    int w2 = Integer.parseInt(size.split("x")[0]);
+                    int h2 = Integer.parseInt(size.split("x")[1]);
+                    int d2 = Integer.parseInt(dpi);
+                    if (w2 < 120 || h2 < 120 || w2 > 4096 || h2 > 4096 || d2 < 60 || d2 > 1000) {
+                        toast("数值超出范围（分辨率 120~4096，DPI 60~1000）");
+                        return;
+                    }
+                    toast("自定义副屏：" + size + " / " + d2);
+                    create(size + "/" + d2);
+                })
+                .show();
+    }
+
+    private void create(String preset) {        txtCapabilityDetail.setText("正在创建副屏…");
         ShizukuVirtualDisplayManager.async(this, (displayId, error) -> {
             if (error != null) {
                 toast("创建失败：" + error);
