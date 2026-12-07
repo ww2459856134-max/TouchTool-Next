@@ -341,6 +341,10 @@ public class VirtualFloatController {
         float fy = event.getY() / Math.max(1, v.getHeight());
         int x = Math.round(Math.max(0f, Math.min(1f, fx)) * session.width);
         int y = Math.round(Math.max(0f, Math.min(1f, fy)) * session.height);
+        // 横屏副屏 MIUI 会旋转显示，注入需按副屏实际 rotation 换算成物理坐标
+        int[] m = ShizukuVirtualDisplayManager.mapRotation(id, x, y, session.width, session.height);
+        x = m[0];
+        y = m[1];
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 v.setTag(new int[]{x, y, (int) System.currentTimeMillis(), 0});

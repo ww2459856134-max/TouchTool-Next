@@ -307,7 +307,15 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     /** 状态栏文本统一在这里拼装（UI 线程）。 */
     private void updateStatusText() {
         lastStatusRefresh = System.currentTimeMillis();
+        int rot = 0;
+        try {
+            android.view.Display d = ((android.hardware.display.DisplayManager) getSystemService(DISPLAY_SERVICE))
+                    .getDisplay(attachedDisplayId);
+            if (d != null) rot = d.getRotation() * 90;
+        } catch (Throwable ignored) {
+        }
         statusView.setText("display #" + attachedDisplayId + "　" + displayWidth + "×" + displayHeight
+                + " rot" + rot
                 + "　" + (directRender ? "直渲 " : "") + fps + " fps"
                 + (imeDiag.isEmpty() ? "" : "　" + imeDiag));
     }
@@ -528,9 +536,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private long lastMoveTs = 0L;
 
     private int[] toDisplay(float fx, float fy) {
-        return new int[]{
-                Math.round(Math.max(0f, Math.min(1f, fx)) * displayWidth),
-                Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight)};
+        int lx = Math.round(Math.max(0f, Math.min(1f, fx)) * displayWidth);
+        int ly = Math.round(Math.max(0f, Math.min(1f, fy)) * displayHeight);
+        // 横屏副屏 MIUI 会旋转显示，注入需按副屏实际 rotation 换算成物理坐标
+        return ShizukuVirtualDisplayManager.mapRotation(attachedDisplayId, lx, ly, displayWidth, displayHeight);
     }
 
     /** 副屏桌面：经 shell am start --display 开到副屏，失败原因直接 Toast 回显。 */

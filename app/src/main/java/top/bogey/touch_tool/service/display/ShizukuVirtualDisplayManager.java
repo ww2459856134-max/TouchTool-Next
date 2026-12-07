@@ -625,6 +625,33 @@ public class ShizukuVirtualDisplayManager {
     private static int gestureStartY = 0;
     private static long gestureStartTs = 0L;
 
+    /**
+     * 横屏副屏坐标补偿：MIUI 会把横屏副屏的显示内容旋转（rotation 90/270），
+     * 但注入的触摸坐标仍是未旋转的物理坐标——表现为画面里按键点不准。
+     * 这里按副屏实际 rotation 把逻辑坐标（应用看到的位置）换算成物理注入坐标。
+     * 竖屏副屏 rotation=0 不受影响；查询不到 display 时原样返回。
+     */
+    public static int[] mapRotation(int displayId, int x, int y, int lw, int lh) {
+        try {
+            android.hardware.display.DisplayManager dm = (android.hardware.display.DisplayManager)
+                    top.bogey.touch_tool.MainApplication.getInstance().getSystemService(Context.DISPLAY_SERVICE);
+            android.view.Display d = dm == null ? null : dm.getDisplay(displayId);
+            int rot = d == null ? android.view.Surface.ROTATION_0 : d.getRotation();
+            switch (rot) {
+                case android.view.Surface.ROTATION_90: // 逆时针 90°：物理 = (ly, lw - lx)
+                    return new int[]{y, lw - x};
+                case android.view.Surface.ROTATION_180:
+                    return new int[]{lw - x, lh - y};
+                case android.view.Surface.ROTATION_270: // 顺时针 90°：物理 = (lh - ly, lx)
+                    return new int[]{lh - y, x};
+                default:
+                    return new int[]{x, y};
+            }
+        } catch (Throwable t) {
+            return new int[]{x, y};
+        }
+    }
+
     public static void touchDown(int displayId, int x, int y) {
         gestureMoved = false;
         gestureOk = false;
