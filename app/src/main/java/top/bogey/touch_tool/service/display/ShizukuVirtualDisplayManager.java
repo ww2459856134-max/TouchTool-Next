@@ -122,8 +122,9 @@ public class ShizukuVirtualDisplayManager {
 
     public static final class Session {
         public final int displayId;
-        public final int width;
-        public final int height;
+        // M1：热调分辨率会改变尺寸，不再 final——volatile 保证悬浮窗/预览页跨线程读到新值
+        public volatile int width;
+        public volatile int height;
         public final int dpi;
         public final MirrorDisplaySession mirror;
         public String packageName;
@@ -135,6 +136,12 @@ public class ShizukuVirtualDisplayManager {
             this.width = mirror.getWidth();
             this.height = mirror.getHeight();
             this.dpi = mirror.getDpi();
+        }
+
+        /** 热调分辨率成功后同步元数据，触摸映射/画面比例随之更新。 */
+        public void updateSize(int w, int h) {
+            this.width = w;
+            this.height = h;
         }
 
         public String summary() {

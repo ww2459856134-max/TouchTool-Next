@@ -286,7 +286,12 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                         refresh();
                     }, () -> {
                         String err = session.mirror.resizeTo(nw, nh);
-                        return err == null || err.isEmpty();
+                        if (err == null || err.isEmpty()) {
+                            // M1：热调成功后同步 Session 元数据，否则悬浮窗/预览页触摸映射仍用旧尺寸
+                            session.updateSize(nw, nh);
+                            return true;
+                        }
+                        throw new IllegalStateException(err);
                     });
                 })
                 .show();

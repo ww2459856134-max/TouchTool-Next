@@ -50,9 +50,20 @@ public class VirtualHomeActivity extends AppCompatActivity {
         title.setText("副屏桌面 #" + displayId);
 
         GridView grid = findViewById(R.id.gridApps);
-        grid.setAdapter(new AppAdapter(loadApps()));
+        TextView loading = findViewById(R.id.txtHomeTitle);
+        // M3：查全部应用 + loadLabel/loadIcon 可能耗时数百 ms，后台线程加载防 ANR
+        new Thread(() -> {
+            List<AppEntry> apps = loadApps();
+            grid.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                loading.setText("副屏桌面 #" + displayId);
+                grid.setAdapter(new AppAdapter(apps));
+            });
+        }, "vd-home-apps").start();
         grid.setOnItemClickListener((parent, view, position, id) -> {
-            AppEntry entry = loadApps().get(position);
+            List<AppEntry> apps = loadApps();
+            if (position >= apps.size()) return;
+            AppEntry entry = apps.get(position);
             new Thread(() -> ShizukuVirtualDisplayManager.run(
                     "am start --display " + displayId + " -n " + entry.component), "vd-home").start();
         });

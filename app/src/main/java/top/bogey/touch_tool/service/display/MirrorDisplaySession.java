@@ -342,6 +342,38 @@ public class MirrorDisplaySession {
                 }
                 return "热切换失败：" + err;
             }
+            // M2：验证 ROM 是否让虚拟屏跟随新 Surface 尺寸——display metrics 更新是异步的，
+            // 轮询最多 2 秒；始终不匹配说明该机型不跟随（分辨率没变但坐标基准已错），回滚
+            boolean matched = false;
+            for (int i = 0; i < 10 && running; i++) {
+                try {
+                    Thread.sleep(200L);
+                } catch (InterruptedException e) {
+                    break;
+                }
+                android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+                android.hardware.display.DisplayManager manager = (android.hardware.display.DisplayManager)
+                        top.bogey.touch_tool.MainApplication.getInstance().getSystemService(android.content.Context.DISPLAY_SERVICE);
+                android.view.Display display = manager == null ? null : manager.getDisplay(displayId);
+                if (display == null) break;
+                display.getRealMetrics(dm);
+                if ((dm.widthPixels == newW && dm.heightPixels == newH)
+                        || (dm.widthPixels == newH && dm.heightPixels == newW)) {
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched) {
+                // 回滚：切回旧 reader，引用还原，新 reader 退役
+                switchSurface(oldReaderSurface);
+                imageReader = oldReader;
+                readerSurface = oldReaderSurface;
+                try {
+                    newReader.close();
+                } catch (Throwable ignored) {
+                }
+                return "该机型不支持热调分辨率（display 尺寸未跟随），已回滚原分辨率";
+            }
             // 切换成功：新 reader 接管监听，旧 reader 退役
             imageReader = newReader;
             readerSurface = newSurface;

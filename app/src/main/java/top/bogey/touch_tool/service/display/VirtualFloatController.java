@@ -326,7 +326,9 @@ public class VirtualFloatController {
         if (session == null || previewTexture == null || previewSurface != null) return;
         previewSurface = new android.view.Surface(previewTexture);
         String err = session.mirror.switchSurface(previewSurface);
-        if (err == null) {
+        // C2 修复：switchSurface 成功返回空串（非 null），只判 null 会把成功当失败——
+        // release 掉刚切换成功的 Surface 且误报错误（与预览页 switchToPreview 判断一致）
+        if (err == null || err.isEmpty()) {
             directRender = true;
         } else {
             previewSurface.release();
@@ -379,12 +381,9 @@ public class VirtualFloatController {
             case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 int[] st = (int[]) v.getTag();
                 v.setTag(null);
-                long duration = st == null ? 999L : System.currentTimeMillis() - st[2];
-                if (st != null && st[3] == 0 && duration < 400L) {
-                    ShizukuVirtualDisplayManager.tap(id, x, y);
-                } else {
-                    ShizukuVirtualDisplayManager.touchUp(id, x, y);
-                }
+                // C1 修复：ACTION_DOWN 时已经 touchDown 注入过按下，
+                // 点击只需抬起收尾——再调 tap() 会二次注入 down+up，副屏收到双击
+                ShizukuVirtualDisplayManager.touchUp(id, x, y);
             }
         }
         return true;
