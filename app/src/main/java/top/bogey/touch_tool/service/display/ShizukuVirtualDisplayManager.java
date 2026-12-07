@@ -78,6 +78,14 @@ public class ShizukuVirtualDisplayManager {
     public static void clearCustomSpecs() {
         CUSTOM_SPECS.set("");
     }
+
+    /** 删除单条自定义分辨率存档。 */
+    public static void removeCustom(String preset) {
+        if (preset == null) return;
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>(java.util.Arrays.asList(CUSTOM_SPECS.get().split(",")));
+        set.remove(preset);
+        CUSTOM_SPECS.set(String.join(",", set));
+    }
     private static final SettingSave<String> PRESET_PACKAGES = new SettingSave<>("VD_PRESET_PACKAGES", "");
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());

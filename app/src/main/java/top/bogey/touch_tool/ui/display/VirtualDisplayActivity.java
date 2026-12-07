@@ -251,7 +251,7 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         }
     }
 
-    /** 自定义分辨率：宽/高/密度三输入，格式与预设一致（WxH/DPI）。 */
+    /** 自定义分辨率：宽/高/密度 + 横竖屏方向，创建过自动记档，可单条删除。 */
     private void showCustomPresetDialog() {
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -264,6 +264,24 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         etSize.setText("1920x1080");
         box.addView(etSize);
 
+        // 横竖屏方向：宽高谁前谁后自动整理（虚拟屏方向由 WxH 顺序决定）
+        android.widget.RadioGroup dirGroup = new android.widget.RadioGroup(this);
+        dirGroup.setOrientation(android.widget.RadioGroup.HORIZONTAL);
+        android.widget.RadioButton rbPortrait = new android.widget.RadioButton(this);
+        rbPortrait.setText("竖屏");
+        rbPortrait.setId(android.view.View.generateViewId());
+        android.widget.RadioButton rbLandscape = new android.widget.RadioButton(this);
+        rbLandscape.setText("横屏");
+        rbLandscape.setId(android.view.View.generateViewId());
+        rbLandscape.setChecked(true);
+        android.widget.RadioGroup.LayoutParams rlp =
+                new android.widget.RadioGroup.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        rlp.rightMargin = pad;
+        dirGroup.addView(rbPortrait, rlp);
+        dirGroup.addView(rbLandscape);
+        box.addView(dirGroup);
+
         android.widget.EditText etDpi = new android.widget.EditText(this);
         etDpi.setSingleLine(true);
         etDpi.setHint("密度 DPI（常用 300~440）");
@@ -274,6 +292,7 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                 .setTitle("自定义副屏分辨率")
                 .setView(box)
                 .setNegativeButton("取消", null)
+                .setNeutralButton("管理存档", (d, w) -> showArchiveManager())
                 .setPositiveButton("创建", (d, w) -> {
                     String size = etSize.getText().toString().trim().toLowerCase();
                     String dpi = etDpi.getText().toString().trim();
@@ -288,14 +307,40 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                         toast("数值超出范围（分辨率 120~4096，DPI 60~1000）");
                         return;
                     }
-                    toast("自定义副屏：" + size + " / " + d2);
-                    ShizukuVirtualDisplayManager.rememberCustom(size + "/" + d2);
-                    create(size + "/" + d2);
+                    // 按方向整理宽高：竖屏高>宽，横屏宽>高
+                    if (rbPortrait.isChecked() && w2 > h2) {
+                        int t = w2;
+                        w2 = h2;
+                        h2 = t;
+                    } else if (rbLandscape.isChecked() && h2 > w2) {
+                        int t = w2;
+                        w2 = h2;
+                        h2 = t;
+                    }
+                    String preset = w2 + "x" + h2 + "/" + d2;
+                    toast("自定义副屏：" + preset.replace("/", " / "));
+                    ShizukuVirtualDisplayManager.rememberCustom(preset);
+                    create(preset);
                 })
-                .setNeutralButton("清空存档", (d, w) -> {
-                    ShizukuVirtualDisplayManager.clearCustomSpecs();
-                    toast("已清空自定义分辨率存档");
+                .show();
+    }
+
+    /** 存档管理：点条目即删除该条。 */
+    private void showArchiveManager() {
+        java.util.List<String> list = ShizukuVirtualDisplayManager.customSpecs();
+        if (list.isEmpty()) {
+            toast("还没有自定义分辨率存档");
+            return;
+        }
+        String[] items = new String[list.size()];
+        for (int i = 0; i < list.size(); i++) items[i] = list.get(i).replace("/", " / ") + "　（点击删除）";
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("自定义分辨率存档")
+                .setItems(items, (d, which) -> {
+                    ShizukuVirtualDisplayManager.removeCustom(list.get(which));
+                    toast("已删除：" + list.get(which).replace("/", " / "));
                 })
+                .setNegativeButton("关闭", null)
                 .show();
     }
 
