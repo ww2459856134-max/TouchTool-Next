@@ -32,7 +32,6 @@ public class VirtualFloatController {
     private WindowManager windowManager;
     private View rootView;
     private TextureView texture;
-    private TextView titleView;
 
     private int displayId = -1;
     private ShizukuVirtualDisplayManager.Session session;
@@ -113,7 +112,6 @@ public class VirtualFloatController {
         // 画面跟随卡片圆角裁剪（白色圆角窗口样式）
         rootView.setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
-        titleView = rootView.findViewById(R.id.txtFloatTitle);
 
         texture.setSurfaceTextureListener(directRenderListener);
         texture.setOnTouchListener(this::handlePreviewTouch);
@@ -250,7 +248,6 @@ public class VirtualFloatController {
                 if (rootView == null || displayId <= 0) return;
                 Long frames = ShizukuVirtualDisplayManager.frameCounts().get(displayId);
                 int fps = frames == null ? 0 : frames.intValue();
-                titleView.setText("副屏#" + displayId + (directRender ? " 直渲 " : " ") + fps + " 帧");
                 View ball = rootView.findViewById(R.id.floatBall);
                 if (ball.getVisibility() == View.VISIBLE) ((TextView) ball).setText(String.valueOf(fps));
                 mainHandler.postDelayed(this, 1000L);
@@ -291,7 +288,7 @@ public class VirtualFloatController {
         } else {
             previewSurface.release();
             previewSurface = null;
-            titleView.setText("直渲失败：" + err);
+            Toast.makeText(service, "悬浮窗直渲失败：" + err, Toast.LENGTH_LONG).show();
         }
     }
 

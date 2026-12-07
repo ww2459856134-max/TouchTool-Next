@@ -3,7 +3,7 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content">
 
-    <!-- 完整窗口：白色圆角卡片（贴图参考样式），右上角「收起/关闭」，底部迷你导航 -->
+    <!-- 完整窗口：贴图参考样式——纯白大圆角卡片、右上角蓝色叠卡+关闭、无标题文字 -->
     <LinearLayout
         android:id="@+id/contentBox"
         android:layout_width="match_parent"
@@ -14,39 +14,62 @@
         <LinearLayout
             android:id="@+id/titleBar"
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="36dp"
             android:orientation="horizontal"
             android:gravity="center_vertical"
-            android:paddingStart="10dp"
-            android:paddingEnd="4dp">
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp">
 
-            <TextView
-                android:id="@+id/txtFloatTitle"
+            <!-- 返回/主页：低存在感小圆图标按钮，藏在左上角 -->
+            <FrameLayout
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:background="@drawable/bg_float_handle">
+                <ImageView
+                    android:id="@+id/btnFBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_float_back"
+                    android:contentDescription="返回" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_float_handle">
+                <ImageView
+                    android:id="@+id/btnFHome"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_float_home"
+                    android:contentDescription="主页" />
+            </FrameLayout>
+
+            <Space
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:textSize="10sp"
-                android:textColor="#66333333"
-                android:maxLines="1"
-                android:text="副屏悬浮窗" />
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
-            <TextView
+            <!-- 右上角：蓝色叠卡（收起成球）+ 关闭，同贴图参考样式 -->
+            <ImageView
                 android:id="@+id/btnMin"
-                android:layout_width="30dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:textSize="14sp"
-                android:textColor="#99333333"
-                android:text="▣" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:padding="4dp"
+                android:src="@drawable/ic_float_stack"
+                android:contentDescription="收起" />
 
-            <TextView
+            <ImageView
                 android:id="@+id/btnFClose"
-                android:layout_width="30dp"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:textSize="15sp"
-                android:textColor="#99333333"
-                android:text="✕" />
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="4dp"
+                android:padding="4dp"
+                android:src="@drawable/ic_float_close"
+                android:contentDescription="关闭悬浮窗" />
         </LinearLayout>
 
         <FrameLayout
@@ -59,50 +82,22 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent" />
 
-            <!-- 右下角拉伸把手：白色小圆点（同贴图参考样式），按住拖拽调整悬浮窗大小 -->
+            <!-- 右下角拉伸把手：白色小圆点，按住拖拽调整悬浮窗大小 -->
             <TextView
                 android:id="@+id/btnResize"
                 android:layout_width="20dp"
                 android:layout_height="20dp"
                 android:layout_gravity="end|bottom"
-                android:layout_margin="5dp"
+                android:layout_margin="6dp"
                 android:background="@drawable/bg_float_handle"
                 android:gravity="center"
                 android:textSize="10sp"
                 android:textColor="#66333333"
                 android:text="•" />
         </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="26dp"
-            android:orientation="horizontal"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp">
-
-            <TextView
-                android:id="@+id/btnFBack"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:textSize="11sp"
-                android:textColor="#99333333"
-                android:text="返回" />
-
-            <TextView
-                android:id="@+id/btnFHome"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:textSize="11sp"
-                android:textColor="#99333333"
-                android:text="主页" />
-        </LinearLayout>
     </LinearLayout>
 
-    <!-- 最小球模式：圆形小卡片，显示帧数 -->
+    <!-- 最小球模式：白色圆角小卡片，显示帧数 -->
     <TextView
         android:id="@+id/floatBall"
         android:layout_width="46dp"
