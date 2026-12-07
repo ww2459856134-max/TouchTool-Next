@@ -99,7 +99,10 @@ public class VirtualFloatController {
         // 贴图通道：无障碍 overlay，免悬浮窗权限，层级高于普通应用窗口
         params.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY;
         params.format = PixelFormat.RGBA_8888;
-        params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+        // NOT_FOCUSABLE：不抢主屏焦点，否则会拦截外面手机的输入法弹起；
+        // NOT_TOUCH_MODAL：窗口外触摸透传给主屏
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
         params.gravity = Gravity.TOP | Gravity.START;
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
