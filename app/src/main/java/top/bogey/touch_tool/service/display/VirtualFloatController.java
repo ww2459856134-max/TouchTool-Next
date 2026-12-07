@@ -42,6 +42,8 @@ public class VirtualFloatController {
     private boolean ballMode = false;
     private long lastTitleTap = 0L;
     private long lastMoveTs = 0L;
+    /** 把手外延区：窗口右/下侧留白，缩放弧挂在外面不遮挡画面 */
+    private int overhang = 0;
 
     public VirtualFloatController(MainAccessibilityService service) {
         this.service = service;
@@ -101,14 +103,17 @@ public class VirtualFloatController {
         params.gravity = Gravity.TOP | Gravity.START;
         int screenW = service.getResources().getDisplayMetrics().widthPixels;
         int screenH = service.getResources().getDisplayMetrics().heightPixels;
+        overhang = Math.round(service.getResources().getDisplayMetrics().density * 24);
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
-        params.width = w;
-        params.height = h;
-        params.x = screenW - w - 24;
+        // 窗口总尺寸 = 画面 + 右/下外延（缩放弧挂在外面）
+        params.width = w + overhang;
+        params.height = h + overhang;
+        params.x = screenW - w - overhang - 24;
         params.y = Math.round(screenH * 0.18f);
 
         rootView = android.view.LayoutInflater.from(service).inflate(R.layout.float_virtual_display, null);
+        applyOverhang(rootView);
         // 圆角裁剪必须挂在带圆角背景的卡片层（rootView 无背景是矩形轮廓，
         // 挂在根上时画面会把底部两个圆角盖成方角）
         rootView.findViewById(R.id.contentBox).setClipToOutline(true);
@@ -134,6 +139,11 @@ public class VirtualFloatController {
         startStatusTick();
     }
 
+    /** 右/下留白外延：画面缩在左上，缩放弧悬在右下角画面外。 */
+    private void applyOverhang(View root) {
+        root.setPadding(0, 0, overhang, overhang);
+    }
+
     /** 收起/展开：小球模式隐藏完整窗口，只留圆形帧数球，窗口尺寸跟随切换。 */
     private void setBallMode(boolean toBall) {
         if (rootView == null) return;
@@ -141,15 +151,19 @@ public class VirtualFloatController {
         rootView.findViewById(R.id.contentBox).setVisibility(toBall ? View.GONE : View.VISIBLE);
         View ball = rootView.findViewById(R.id.floatBall);
         ball.setVisibility(toBall ? View.VISIBLE : View.GONE);
+        View resize = rootView.findViewById(R.id.btnResize);
+        resize.setVisibility(toBall ? View.GONE : View.VISIBLE);
         WindowManager.LayoutParams params = (WindowManager.LayoutParams) rootView.getLayoutParams();
         if (toBall) {
+            rootView.setPadding(0, 0, 0, 0);
             params.width = WindowManager.LayoutParams.WRAP_CONTENT;
             params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         } else {
+            applyOverhang(rootView);
             int screenW = service.getResources().getDisplayMetrics().widthPixels;
             int w = Math.round(screenW * 0.42f);
-            params.width = w;
-            params.height = Math.round(w * (float) session.height / Math.max(1, session.width));
+            params.width = w + overhang;
+            params.height = Math.round(w * (float) session.height / Math.max(1, session.width)) + overhang;
         }
         windowManager.updateViewLayout(rootView, params);
     }
@@ -211,13 +225,6 @@ public class VirtualFloatController {
     private void bindResize(View handle) {
         handle.setOnTouchListener((v, event) -> {
             if (rootView == null) return false;
-            // 只接管弧线所在的右下角小区域：按点离窗口右下角较远时直接穿透，
-            // 让落在画面上的触摸照常注入副屏，避免把手挡住副屏按键
-            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                float dx = v.getWidth() - event.getX();
-                float dy = v.getHeight() - event.getY();
-                if (dx * dx + dy * dy > 500) return false;
-            }
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) rootView.getLayoutParams();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
@@ -229,12 +236,13 @@ public class VirtualFloatController {
                     if (o == null) return false;
                     int screenW = service.getResources().getDisplayMetrics().widthPixels;
                     float ratio = (float) session.height / Math.max(1, session.width);
-                    int w = Math.round(o[2] + event.getRawX() - o[0]);
+                    // params 含右/下外延：按画面宽计算，高按副屏比例联动
+                    int wPic = Math.round(o[2] + event.getRawX() - o[0]) - overhang;
                     int min = Math.round(service.getResources().getDisplayMetrics().density * 120);
                     int max = Math.round(screenW * 0.92f);
-                    w = Math.max(min, Math.min(max, w));
-                    params.width = w;
-                    params.height = Math.round(w * ratio);
+                    wPic = Math.max(min, Math.min(max, wPic));
+                    params.width = wPic + overhang;
+                    params.height = Math.round(wPic * ratio) + overhang;
                     windowManager.updateViewLayout(rootView, params);
                     return true;
                 }
