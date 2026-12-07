@@ -211,6 +211,13 @@ public class VirtualFloatController {
     private void bindResize(View handle) {
         handle.setOnTouchListener((v, event) -> {
             if (rootView == null) return false;
+            // 只接管弧线所在的右下角小区域：按点离窗口右下角较远时直接穿透，
+            // 让落在画面上的触摸照常注入副屏，避免把手挡住副屏按键
+            if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                float dx = v.getWidth() - event.getX();
+                float dy = v.getHeight() - event.getY();
+                if (dx * dx + dy * dy > 500) return false;
+            }
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) rootView.getLayoutParams();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
