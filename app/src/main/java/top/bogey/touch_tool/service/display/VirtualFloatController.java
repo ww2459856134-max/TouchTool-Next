@@ -228,21 +228,29 @@ public class VirtualFloatController {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) rootView.getLayoutParams();
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
-                    v.setTag(new float[]{event.getRawX(), event.getRawY(), params.width, params.height});
+                    // 记录按下时手指位置、窗口尺寸、窗口左上角屏幕坐标（缩放固定点）
+                    int[] loc = new int[2];
+                    rootView.getLocationOnScreen(loc);
+                    v.setTag(new float[]{event.getRawX(), event.getRawY(), params.width, params.height, loc[0], loc[1]});
                     return true;
                 }
                 case MotionEvent.ACTION_MOVE -> {
                     float[] o = (float[]) v.getTag();
                     if (o == null) return false;
+                    // 对角缩放：以窗口左上角为固定点，按手指到固定点的距离比例缩放，
+                    // 任意方向拖动都跟手（等价 Windows 窗口角拖拽手感）
+                    float d0 = (float) Math.hypot(o[0] - o[4], o[1] - o[5]);
+                    float d1 = (float) Math.hypot(event.getRawX() - o[4], event.getRawY() - o[5]);
+                    if (d0 < 1f) d0 = 1f;
+                    float scale = d1 / d0;
                     int screenW = service.getResources().getDisplayMetrics().widthPixels;
-                    float ratio = (float) session.height / Math.max(1, session.width);
-                    // params 含右/下外延：按画面宽计算，高按副屏比例联动
-                    int wPic = Math.round(o[2] + event.getRawX() - o[0]) - overhang;
-                    int min = Math.round(service.getResources().getDisplayMetrics().density * 120);
-                    int max = Math.round(screenW * 0.92f);
-                    wPic = Math.max(min, Math.min(max, wPic));
-                    params.width = wPic + overhang;
-                    params.height = Math.round(wPic * ratio) + overhang;
+                    int minTotal = Math.round(service.getResources().getDisplayMetrics().density * 120) + overhang;
+                    int maxTotal = Math.round(screenW * 0.92f) + overhang;
+                    int totalW = Math.round(o[2] * scale);
+                    totalW = Math.max(minTotal, Math.min(maxTotal, totalW));
+                    int totalH = Math.round(o[3] * scale);
+                    params.width = totalW;
+                    params.height = totalH;
                     windowManager.updateViewLayout(rootView, params);
                     return true;
                 }
