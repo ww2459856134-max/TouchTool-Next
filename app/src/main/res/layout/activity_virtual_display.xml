@@ -120,71 +120,19 @@
                     android:orientation="vertical"
                     android:padding="12dp">
 
-                    <LinearLayout
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnCreate"
+                        style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCreate1080"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:textSize="12sp"
-                            app:icon="@drawable/icon_add"
-                            app:iconSize="16dp"
-                            android:text="1080P" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCreate720"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:textSize="12sp"
-                            app:icon="@drawable/icon_add"
-                            app:iconSize="16dp"
-                            android:text="720P" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnCreateNative"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="4dp"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:textSize="12sp"
-                            app:icon="@drawable/icon_add"
-                            app:iconSize="16dp"
-                            android:text="本机" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnMulti"
-                            style="?attr/materialButtonOutlinedStyle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:textSize="12sp"
-                            app:icon="@drawable/icon_apps"
-                            app:iconSize="16dp"
-                            android:text="多开" />
-
-                    </LinearLayout>
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:maxLines="1"
+                        android:textSize="13sp"
+                        app:icon="@drawable/icon_add"
+                        app:iconGravity="textStart"
+                        app:iconSize="16dp"
+                        android:text="创建副屏" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnMirror"

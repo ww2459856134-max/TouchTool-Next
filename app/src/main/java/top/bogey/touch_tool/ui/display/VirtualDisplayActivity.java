@@ -49,19 +49,38 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         txtCapabilityDetail = findViewById(R.id.txtCapabilityDetail);
         txtEmpty = findViewById(R.id.txtEmpty);
 
-        findViewById(R.id.btnCreate1080).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_1080));
-        findViewById(R.id.btnCreate720).setOnClickListener(v -> create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_720));
-        // 本机尺寸：副屏分辨率、密度与真机一致，模板和坐标可直接复用
-        findViewById(R.id.btnCreateNative).setOnClickListener(v -> {
-            String preset;
-            try {
-                preset = ShizukuVirtualDisplayManager.nativePreset(this);
-            } catch (Throwable throwable) {
-                toast("获取本机尺寸失败：" + throwable.getMessage());
-                return;
-            }
-            toast("本机尺寸：" + preset.replace("/", " / "));
-            create(preset);
+        // 创建副屏：下拉菜单选择分辨率预设（含横屏/多开）
+        findViewById(R.id.btnCreate).setOnClickListener(v -> {
+            androidx.appcompat.widget.PopupMenu menu = new androidx.appcompat.widget.PopupMenu(this, v);
+            menu.getMenu().add("1080P 竖屏（1080×1920）").setOnMenuItemClickListener(item -> {
+                create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_1080);
+                return true;
+            });
+            menu.getMenu().add("720P 竖屏（720×1280）").setOnMenuItemClickListener(item -> {
+                create(ShizukuVirtualDisplayManager.PRESET_PORTRAIT_720);
+                return true;
+            });
+            menu.getMenu().add("900P 横屏（1600×900）").setOnMenuItemClickListener(item -> {
+                create(ShizukuVirtualDisplayManager.PRESET_LANDSCAPE_900);
+                return true;
+            });
+            menu.getMenu().add("本机尺寸").setOnMenuItemClickListener(item -> {
+                String preset;
+                try {
+                    preset = ShizukuVirtualDisplayManager.nativePreset(this);
+                } catch (Throwable throwable) {
+                    toast("获取本机尺寸失败：" + throwable.getMessage());
+                    return true;
+                }
+                toast("本机尺寸：" + preset.replace("/", " / "));
+                create(preset);
+                return true;
+            });
+            menu.getMenu().add("多开（选应用批量建屏）").setOnMenuItemClickListener(item -> {
+                pickAppForAll();
+                return true;
+            });
+            menu.show();
         });
         findViewById(R.id.btnRefresh).setOnClickListener(v -> refresh());
         findViewById(R.id.btnMirror).setOnClickListener(v ->
@@ -107,7 +126,6 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         awakeSwitch.setOnCheckedChangeListener((buttonView, isChecked) ->
                 top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_KEEP_AWAKE.set(isChecked));
 
-        findViewById(R.id.btnMulti).setOnClickListener(v -> pickAppForAll());
         findViewById(R.id.btnSavePreset).setOnClickListener(v -> savePreset());
         findViewById(R.id.btnApplyPreset).setOnClickListener(v -> applyPreset());
         findViewById(R.id.btnCloseAll).setOnClickListener(v -> closeAll());
