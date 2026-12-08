@@ -144,7 +144,7 @@ public class MainActivity extends FloatViewActivity {
     }
 
     // 底部导航栏显隐动画时长，与 nav 转场动画保持一致
-    private static final long NAV_BAR_ANIM_DURATION = 300L;
+    private static final long NAV_BAR_ANIM_DURATION = 200L;
 
     // 底部 Tab 从左到右的顺序，用于判断滑动转场的方向
     private static final int[] TAB_IDS = {R.id.task, R.id.tool, R.id.setting};
