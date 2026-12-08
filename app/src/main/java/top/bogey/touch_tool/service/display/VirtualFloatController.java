@@ -300,7 +300,7 @@ public class VirtualFloatController {
      */
     private void setupFramePath() {
         if (session == null || rootView == null) return;
-        session.mirror.setMaxFps(30);
+        session.mirror.setMaxFps(60);
         session.mirror.setFrameListener(new MirrorDisplaySession.FrameListener() {
             @Override
             public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {
@@ -325,9 +325,11 @@ public class VirtualFloatController {
     private void onMirrorFrame(android.graphics.Bitmap frame, long ts) {
         if (rootView == null || texture == null || frame == null || frame.isRecycled()) return;
         // 主监听拿到的是 wrapHardware 硬件位图，软件 Canvas 画不了，统一落一份软件拷贝
-        final android.graphics.Bitmap soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+        android.graphics.Bitmap soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
         if (soft == null) return;
-        mainHandler.post(() -> {
+        // 直接在收帧线程绘制：lockCanvas 由 Surface 锁保护，省掉主线程排队，
+        // 60fps 下每帧 copy+draw 约 10ms，带宽足够
+        try {
             if (texture == null || !texture.isAvailable() || soft.isRecycled()) return;
             android.graphics.Canvas canvas = texture.lockCanvas();
             if (canvas == null) return;
@@ -335,15 +337,12 @@ public class VirtualFloatController {
                 canvas.drawColor(android.graphics.Color.BLACK);
                 canvas.drawBitmap(soft, null,
                         new android.graphics.Rect(0, 0, canvas.getWidth(), canvas.getHeight()), null);
-            } catch (Throwable ignored) {
             } finally {
-                try {
-                    texture.unlockCanvasAndPost(canvas);
-                } catch (Throwable ignored) {
-                }
-                if (soft != frame) soft.recycle();
+                texture.unlockCanvasAndPost(canvas);
+                soft.recycle();
             }
-        });
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 释放悬浮窗画面：摘掉帧监听，虚拟屏继续在后台跑。 */
