@@ -481,6 +481,10 @@ public class ShizukuService extends IShizukuService.Stub {
     }
 
     private float refreshRate() {
+        // 取主屏支持的最高刷新率：此前跟随「当前刷新率」，LTPO 机型在静止页面时
+        // 主屏会降到 60/30Hz，建屏瞬间抓到低值，副屏渲染就被永久锁在低帧率——
+        // 表现为滑动卡顿、预览刷新率上不去
+        float best = 0f;
         try {
             android.hardware.display.DisplayManager dm =
                     (android.hardware.display.DisplayManager) top.bogey.touch_tool.MainApplication.getInstance()
@@ -488,13 +492,16 @@ public class ShizukuService extends IShizukuService.Stub {
             if (dm != null) {
                 android.view.Display display = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY);
                 if (display != null) {
-                    float rate = display.getRefreshRate();
-                    if (rate >= 30f) return rate;
+                    for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                        if (mode.getRefreshRate() > best) best = mode.getRefreshRate();
+                    }
+                    if (display.getRefreshRate() > best) best = display.getRefreshRate();
                 }
             }
         } catch (Throwable ignored) {
         }
-        return 60f;
+        if (best < 60f) best = 60f;
+        return best;
     }
 
     private Object buildConfig(int width, int height, int dpi, int flags, Surface surface) throws Exception {

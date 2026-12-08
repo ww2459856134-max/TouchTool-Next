@@ -230,8 +230,9 @@ public class MirrorDisplaySession {
         int flags = baseFlags();
         if (android.os.Build.VERSION.SDK_INT >= 34) flags |= FLAG_OWN_FOCUS;
         try {
-            // 提示合成器这块 Surface 期望 60Hz，避免被判成低帧率内容
-            surface.setFrameRate(60.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+            // 提示合成器这块 Surface 期望 120Hz——此前 60Hz 提示会让 MIUI 把虚拟屏
+            // 输出划进低帧率合成组，是滑动掉帧/刷新率上不去的直接原因之一
+            surface.setFrameRate(120.0f, android.view.Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         } catch (Throwable ignored) {
         }
         int id = ((ShizukuSuperUser) superUser).createVirtualDisplay(width, height, dpi, flags, surface);

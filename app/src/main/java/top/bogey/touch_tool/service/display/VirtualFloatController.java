@@ -340,7 +340,7 @@ public class VirtualFloatController {
      */
     private void setupFramePath() {
         if (session == null || rootView == null) return;
-        session.mirror.setMaxFps(60);
+        session.mirror.setMaxFps(120);
         session.mirror.setFrameListener(new MirrorDisplaySession.FrameListener() {
             @Override
             public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {

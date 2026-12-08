@@ -140,12 +140,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
             return v.onApplyWindowInsets(insets);
         });
-        // AQ3：预览画质档位切换（高清=60fps 帧率上限 / 流畅=30fps 省电更稳）
+        // AQ3：预览画质档位切换（高清=120fps 帧率上限 / 流畅=30fps 省电更稳）
         findViewById(R.id.btnQuality).setOnClickListener(v -> {
             boolean toHq = !top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get();
             top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.set(toHq);
             setupPreviewBuffer();
-            Toast.makeText(this, toHq ? "预览画质：高清（60fps）" : "预览画质：流畅（30fps 更省电）", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, toHq ? "预览画质：高清（120fps）" : "预览画质：流畅（30fps 更省电）", Toast.LENGTH_SHORT).show();
         });
         // 悬浮窗模式：把画面缩成可拖动小窗（Service 会等本页退场后接管直渲 Surface）
         findViewById(R.id.btnFloat).setOnClickListener(v -> {
@@ -297,9 +297,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 attachedDisplayId = displayId;
                 displayWidth = existing.width;
                 displayHeight = existing.height;
-                // 管理页为了缩略图把帧率压到 1fps，进预览要调回来
-                session.setMaxFps(60);
+                // 管理页为了缩略图把帧率压到 1fps，进预览要调回来（高清档=120fps）
                 session.setFrameListener(frameListener);
+                setupPreviewBuffer();
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
                 startImeWatch();
                 updateStatusText();
@@ -333,8 +333,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 session = created.mirror;
                 attachedDisplayId = id;
-                session.setMaxFps(60);
                 session.setFrameListener(frameListener);
+                setupPreviewBuffer();
                 // 不再自动拉起应用：ActivityOptions 被 ROM 忽略时会把应用开到主屏，
                 // 表现为“一打开就跳到设置页”。改为提示用户从管理页启动应用。
                 startImeWatch();
@@ -441,10 +441,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }
     };
 
-    /** 画质档位：帧路径下调整帧率上限（高清=60fps / 流畅=30fps），帧率由镜像会话 maxFps 控制。 */
+    /** 画质档位：帧路径下调整帧率上限（高清=120fps / 流畅=30fps），帧率由镜像会话 maxFps 控制。 */
     private void setupPreviewBuffer() {
         if (session == null) return;
-        session.setMaxFps(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get() ? 60 : 30);
+        session.setMaxFps(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get() ? 120 : 30);
     }
 
     /**
@@ -582,8 +582,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         super.onResume();
         // 回到前台：恢复帧率并重新挂帧监听（onPause 摘掉过）
         if (session != null && attachedDisplayId > 0) {
-            session.setMaxFps(60);
             session.setFrameListener(frameListener);
+            setupPreviewBuffer();
             switchToPreview();
         }
     }
