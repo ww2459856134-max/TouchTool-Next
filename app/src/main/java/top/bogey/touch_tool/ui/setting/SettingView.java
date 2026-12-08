@@ -104,12 +104,16 @@ public class SettingView extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        // 从系统设置返回后刷新服务状态、角标权限与忽略电量
+        // 从系统设置返回后刷新服务状态、角标权限与忽略电量；
+        // 延迟到转场动画结束后再刷：Tab 切回设置页时刷新涉及整卡重排，会抢动画的主线程
         if (binding == null || !isAdded()) return;
-        MainAccessibilityService serv = MainApplication.getInstance().getService();
-        binding.enableHero.setChecked(serv != null && serv.isEnabled());
-        refreshHeroCorner((MainActivity) requireActivity());
-        refreshIgnoreBattery();
+        binding.getRoot().postDelayed(() -> {
+            if (binding == null || !isAdded()) return;
+            MainAccessibilityService serv = MainApplication.getInstance().getService();
+            binding.enableHero.setChecked(serv != null && serv.isEnabled());
+            refreshHeroCorner((MainActivity) requireActivity());
+            refreshIgnoreBattery();
+        }, 350);
     }
 
     /** Tab 切换视图缓存：设置页布局大，避免每次切换重新 inflate */

@@ -64,17 +64,25 @@ public class SettingWidgetHero extends FrameLayout {
     }
 
     public void setChecked(boolean checked) {
+        // 状态未变时跳过整卡重绘：onResume 每次切回都会调，无条件 refresh 会触发
+        // setCardBackgroundColor/图标染色/填充变化的整卡 requestLayout，打断转场动画
+        if (this.checked == checked) return;
         this.checked = checked;
         refresh();
     }
 
     // 角标只显示图标，文字改成无障碍描述，避免在主按钮上再压一条胶囊
     public void setCornerIcon(int iconRes, CharSequence description) {
-        binding.corner.setIconResource(iconRes);
         binding.corner.setContentDescription(description);
-        binding.corner.setVisibility(iconRes == 0 ? GONE : VISIBLE);
+        int targetVisibility = iconRes == 0 ? GONE : VISIBLE;
+        if (cornerIcon == iconRes && binding.corner.getVisibility() == targetVisibility) return;
+        cornerIcon = iconRes;
+        binding.corner.setIconResource(iconRes);
+        binding.corner.setVisibility(targetVisibility);
         refresh();
     }
+
+    private int cornerIcon = 0;
 
     public void setOnCornerClickListener(OnClickListener listener) {
         binding.corner.setOnClickListener(listener);
