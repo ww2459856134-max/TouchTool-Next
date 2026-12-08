@@ -95,6 +95,17 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_virtual_mirror);
 
+        // 底部按键避让系统导航条：内容列垫上导航条高度的 padding，
+        // 否则最下面一排按钮（返回/主页/多任务）被裁掉半截
+        android.view.ViewGroup contentRoot = findViewById(R.id.contentRoot);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                            | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(0, 0, 0, bars.bottom);
+            return insets;
+        });
+
         com.google.android.material.appbar.MaterialToolbar toolBar = findViewById(R.id.toolBar);
         toolBar.setNavigationOnClickListener(v -> finish());
 
