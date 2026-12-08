@@ -47,6 +47,7 @@ public class MirrorDisplaySession {
     private long lastFrameTs = 0L;
     /** 上次快照拷贝时间：缓存拷贝与预览帧率解耦，恒 ≤10fps。 */
     private long lastCacheTs = 0L;
+    private long lastAuxTs = 0L;
     private int frameCount = 0;
     private volatile FrameListener listener;
     /** 辅助监听（管理页缩略图等）：按 key 注册，收到的帧是独立软件拷贝，不影响主监听。 */
@@ -187,15 +188,36 @@ public class MirrorDisplaySession {
         } catch (Throwable ignored) {
         }
         if (!auxListeners.isEmpty()) {
-            for (FrameListener aux : auxListeners.values()) {
-                Bitmap copy = copySnapshot(bitmap);
-                if (copy != null) {
-                    try {
-                        aux.onFrame(copy, now);
-                    } catch (Throwable ignored) {
+            // 辅助监听（管理页缩略图）独立限速 15fps 且拷贝降采样到 ≤480px：
+            // 主帧率放开 120fps 后 aux 若跟随，每块屏就是 120次/秒的 12MB 全分辨率软拷贝，
+            // 应用切换动画（GPU 最忙时刻）会被挤掉帧——缩略图根本不需要全分辨率
+            if (now - lastAuxTs >= 66L) {
+                lastAuxTs = now;
+                Bitmap scaled = scaledSnapshot(bitmap, 480);
+                if (scaled != null) {
+                    for (FrameListener aux : auxListeners.values()) {
+                        try {
+                            aux.onFrame(scaled, now);
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
             }
+        }
+    }
+
+    /** 降采样快照：最长边 ≤ maxSide，省拷贝带宽；失败返回 null。 */
+    private Bitmap scaledSnapshot(Bitmap src, int maxSide) {
+        try {
+            if (src == null || src.isRecycled()) return null;
+            int w = src.getWidth(), h = src.getHeight();
+            int longSide = Math.max(w, h);
+            if (longSide <= maxSide) return copySnapshot(src);
+            float ratio = maxSide / (float) longSide;
+            return Bitmap.createScaledBitmap(src,
+                    Math.max(1, (int) (w * ratio)), Math.max(1, (int) (h * ratio)), true);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

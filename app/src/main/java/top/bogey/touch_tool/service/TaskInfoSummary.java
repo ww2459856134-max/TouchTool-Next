@@ -63,7 +63,7 @@ public class TaskInfoSummary {
     }
 
     private final Map<String, PackageInfo> apps = new ConcurrentHashMap<>();
-    private final List<String> launcherApps = new ArrayList<>();
+    private volatile List<String> launcherApps = new ArrayList<>();
     // 桌面应用的主界面类名缓存
     private final Map<String, String> launcherActivities = new HashMap<>();
     private PackageActivity packageActivity = new PackageActivity("", "");
@@ -78,6 +78,55 @@ public class TaskInfoSummary {
     private BroadcastInfo broadcastInfo;
     private String lastClipboard;
     private List<NotworkState> networkState;
+
+    /** 上次全量刷新时间戳：onStart 每次切回都触发，限制频率防止重复全量查询 */
+    private volatile long lastResetTs = 0L;
+
+    /**
+     * 后台全量刷新应用列表（替代旧的主线程 resetApps）：
+     * getInstalledApplications + 逐个 getPackageInfo(GET_ACTIVITIES) 是几百次 binder 调用，
+     * 在主线程跑就是应用切回来时那 1 秒的画面冻结。
+     * 局部构建完成后原子替换引用，读侧（ConcurrentHashMap / volatile List）无锁且无中间空态。
+     */
+    public void resetAppsAsync() {
+        long now = System.currentTimeMillis();
+        if (now - lastResetTs < 5000L) return;
+        lastResetTs = now;
+        Thread thread = new Thread(this::resetAppsWorker, "reset-apps");
+        thread.setPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+    }
+
+    private void resetAppsWorker() {
+        try {
+            Map<String, PackageInfo> localApps = new HashMap<>();
+            PackageManager packageManager = MainApplication.getInstance().getPackageManager();
+            List<ApplicationInfo> applications = packageManager.getInstalledApplications(PackageManager.MATCH_UNINSTALLED_PACKAGES | PackageManager.MATCH_DISABLED_COMPONENTS | PackageManager.MATCH_ALL);
+            for (ApplicationInfo application : applications) {
+                try {
+                    PackageInfo packageInfo = packageManager.getPackageInfo(application.packageName, PackageManager.GET_ACTIVITIES);
+                    if (packageInfo != null) localApps.put(packageInfo.packageName, packageInfo);
+                } catch (Exception ignored) {
+                }
+            }
+            apps.keySet().retainAll(localApps.keySet());
+            apps.putAll(localApps);
+
+            List<String> localLauncher = new ArrayList<>();
+            Intent intent = new Intent(Intent.ACTION_MAIN);
+            intent.addCategory(Intent.CATEGORY_HOME);
+            List<ResolveInfo> resolveInfos = packageManager.queryIntentActivities(intent, PackageManager.MATCH_ALL);
+            for (ResolveInfo resolveInfo : resolveInfos) {
+                localLauncher.add(resolveInfo.activityInfo.packageName);
+            }
+            localLauncher.sort(String::compareTo);
+            launcherApps = localLauncher;
+
+            AppLog.d("前台", "resetApps: " + apps.size());
+        } catch (Throwable throwable) {
+            AppLog.e(throwable);
+        }
+    }
 
     public void resetApps() {
         apps.clear();

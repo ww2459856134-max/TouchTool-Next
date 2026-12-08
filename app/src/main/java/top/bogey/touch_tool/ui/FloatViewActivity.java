@@ -36,7 +36,9 @@ public class FloatViewActivity extends BaseActivity {
     @Override
     protected void onStart() {
         super.onStart();
-        TaskInfoSummary.getInstance().resetApps();
+        // 应用列表全量刷新（几百次 binder 调用）挪到后台线程并限频 5s：
+        // 此前在主线程执行，是切回 app 时画面冻结 1 秒的根因
+        TaskInfoSummary.getInstance().resetAppsAsync();
 
         MainAccessibilityService service = MainApplication.getInstance().getService();
         if (service != null && service.isEnabled()) {
