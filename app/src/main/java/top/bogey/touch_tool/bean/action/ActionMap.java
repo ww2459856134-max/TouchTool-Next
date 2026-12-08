@@ -236,6 +236,14 @@ public class ActionMap {
                     ActionType.LIST_REVERSE
             ));
 
+            case VIRTUAL_DISPLAY -> list.addAll(Arrays.asList(
+                    ActionType.VD_CREATE,
+                    ActionType.VD_CLOSE,
+                    ActionType.VD_LAUNCH_APP,
+                    ActionType.VD_SET_TARGET,
+                    ActionType.VD_GET_ALL
+            ));
+
             case MAP -> list.addAll(Arrays.asList(
                     ActionType.MAP_MAKE,
                     ActionType.MAP_FOREACH,
@@ -256,7 +264,7 @@ public class ActionMap {
     }
 
     public enum ActionGroupType {
-        START, LOGIC, NORMAL, CLICK, APP, SYSTEM, NUMBER, STRING, BOOLEAN, NODE, IMAGE, AREA, POINT, LIST, MAP;
+        START, LOGIC, NORMAL, CLICK, APP, SYSTEM, VIRTUAL_DISPLAY, NUMBER, STRING, BOOLEAN, NODE, IMAGE, AREA, POINT, LIST, MAP;
 
         public String getName() {
             String[] strings = MainApplication.getInstance().getResources().getStringArray(R.array.action_group);

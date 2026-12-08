@@ -188,6 +188,11 @@ import top.bogey.touch_tool.bean.action.task.SwitchTaskAction;
 import top.bogey.touch_tool.bean.action.variable.GetOrSetVariableAction;
 import top.bogey.touch_tool.bean.action.variable.GetVariableAction;
 import top.bogey.touch_tool.bean.action.variable.SetVariableAction;
+import top.bogey.touch_tool.bean.action.virtual.CloseVirtualDisplayAction;
+import top.bogey.touch_tool.bean.action.virtual.CreateVirtualDisplayAction;
+import top.bogey.touch_tool.bean.action.virtual.LaunchAppOnDisplayAction;
+import top.bogey.touch_tool.bean.action.virtual.ListVirtualDisplaysAction;
+import top.bogey.touch_tool.bean.action.virtual.SetTaskTargetDisplayAction;
 import top.bogey.touch_tool.ui.blueprint.card.ActionCard;
 import top.bogey.touch_tool.ui.blueprint.card.CreateListActionCard;
 import top.bogey.touch_tool.ui.blueprint.card.CustomActionCard;
@@ -433,6 +438,13 @@ public class ActionInfo {
     private final static ActionInfo MAP_VALUES_INFO = new ActionInfo(ActionType.MAP_VALUES, MapGetValuesAction.class, R.drawable.icon_data_array, R.string.map_values_action, R.string.map_values_action_desc, 0, NormalActionCard.class);
     private final static ActionInfo MAP_FOREACH_INFO = new ActionInfo(ActionType.MAP_FOREACH, MapForeachAction.class, R.drawable.icon_repeat, R.string.map_foreach_action, R.string.map_foreach_action_desc, 0, NormalActionCard.class);
 
+    // 虚拟屏动作
+    private final static ActionInfo VD_CREATE_INFO = new ActionInfo(ActionType.VD_CREATE, CreateVirtualDisplayAction.class, R.drawable.icon_virtual_display, R.string.vd_create_action, R.string.vd_create_action_desc, R.string.vd_create_action_help, NormalActionCard.class);
+    private final static ActionInfo VD_CLOSE_INFO = new ActionInfo(ActionType.VD_CLOSE, CloseVirtualDisplayAction.class, R.drawable.icon_close, R.string.vd_close_action, R.string.vd_close_action_desc, 0, NormalActionCard.class);
+    private final static ActionInfo VD_LAUNCH_APP_INFO = new ActionInfo(ActionType.VD_LAUNCH_APP, LaunchAppOnDisplayAction.class, R.drawable.icon_apps, R.string.vd_launch_app_action, R.string.vd_launch_app_action_desc, 0, NormalActionCard.class);
+    private final static ActionInfo VD_SET_TARGET_INFO = new ActionInfo(ActionType.VD_SET_TARGET, SetTaskTargetDisplayAction.class, R.drawable.icon_screen_record, R.string.vd_set_target_action, R.string.vd_set_target_action_desc, 0, NormalActionCard.class);
+    private final static ActionInfo VD_GET_ALL_INFO = new ActionInfo(ActionType.VD_GET_ALL, ListVirtualDisplaysAction.class, R.drawable.icon_data_array, R.string.vd_get_all_action, R.string.vd_get_all_action_desc, 0, NormalActionCard.class);
+
     public static ActionInfo getActionInfo(ActionType type) {
         return switch (type) {
             case MANUAL_START -> MANUAL_START_INFO;
@@ -656,6 +668,12 @@ public class ActionInfo {
             case MAP_KEYS -> MAP_KEYS_INFO;
             case MAP_VALUES -> MAP_VALUES_INFO;
             case MAP_FOREACH -> MAP_FOREACH_INFO;
+
+            case VD_CREATE -> VD_CREATE_INFO;
+            case VD_CLOSE -> VD_CLOSE_INFO;
+            case VD_LAUNCH_APP -> VD_LAUNCH_APP_INFO;
+            case VD_SET_TARGET -> VD_SET_TARGET_INFO;
+            case VD_GET_ALL -> VD_GET_ALL_INFO;
 
             default -> null;
         };

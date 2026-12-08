@@ -232,6 +232,13 @@ public enum ActionType {
     MAP_VALUES,
     MAP_FOREACH,
 
+    // 虚拟屏
+    VD_CREATE,
+    VD_CLOSE,
+    VD_LAUNCH_APP,
+    VD_SET_TARGET,
+    VD_GET_ALL,
+
     // 变量
     VAR_SET,
     VAR_GET,

@@ -248,6 +248,24 @@
     <string name="execute_shell_action_output">输出</string>
     <string name="execute_shell_action_else">未达成</string>
 
+    <!-- 动作-虚拟屏 -->
+    <string name="vd_create_action">创建虚拟屏</string>
+    <string name="vd_create_action_desc">创建一块虚拟副屏，输出屏幕编号</string>
+    <string name="vd_create_action_help">【功能】创建一块虚拟副屏（分辨率/DPI/竖横屏格式：宽x高/DPI）。\\n【针脚】\\n· 入\"执行\"：上一张卡片\\n· 入\"分辨率配置\"：如 1080x1920/320（竖屏）、1600x900/300（横屏）\\n· 出\"虚拟屏编号\"：新建屏的 displayId，接变量保存\\n· 出\"未达成\"：Shizuku 未连接或创建失败时走\\n【用法】创建虚拟屏→取编号→往虚拟屏启动应用→设置任务目标屏，之后找图/点击都在副屏上跑。\\n【避坑】创建耗时约1~3秒；每次重建编号都会变，不要写死。需要 Shizuku 或 Root。</string>
+    <string name="vd_close_action">关闭虚拟屏</string>
+    <string name="vd_close_action_desc">关闭一块虚拟副屏；若它是任务目标屏则目标切回主屏</string>
+    <string name="vd_launch_app_action">往虚拟屏启动应用</string>
+    <string name="vd_launch_app_action_desc">在指定虚拟屏上启动应用</string>
+    <string name="vd_set_target_action">设置任务目标屏</string>
+    <string name="vd_set_target_action_desc">把任务的识别/点击/截图路由到指定屏；0=主屏</string>
+    <string name="vd_get_all_action">获取虚拟屏列表</string>
+    <string name="vd_get_all_action_desc">输出当前运行中的虚拟屏文本列表</string>
+    <string name="vd_pin_preset">分辨率配置（宽x高/DPI）</string>
+    <string name="vd_pin_display_id">虚拟屏编号</string>
+    <string name="vd_pin_display_id_0">虚拟屏编号（0=主屏）</string>
+    <string name="vd_pin_list">虚拟屏列表</string>
+    <string name="vd_pin_fail">未达成</string>
+
     <string name="system_key_action">模拟按键</string>
     <string name="system_key_action_desc">模拟系统按键功能</string>
     <string name="system_key_action_key">按键</string>
