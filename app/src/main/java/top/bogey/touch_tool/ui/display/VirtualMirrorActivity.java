@@ -1094,6 +1094,11 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        // 预览页退出后把帧监听交还悬浮窗（悬浮窗显示中时）
+        if (MainApplication.getInstance().getService() != null
+                && MainApplication.getInstance().getService().isVirtualFloatShowing()) {
+            MainApplication.getInstance().getService().retakeVirtualFloatListener();
+        }
         watchStopped = true;
         statusTickRunning = false;
         mainHandler.removeCallbacks(statusTick);

@@ -210,6 +210,14 @@ public class MainAccessibilityService extends AccessibilityService {
         virtualFloat.attach(displayId);
     }
 
+    public boolean isVirtualFloatShowing() {
+        return virtualFloat != null && virtualFloat.isShowing();
+    }
+
+    public void retakeVirtualFloatListener() {
+        if (virtualFloat != null) virtualFloat.retakeListener();
+    }
+
     public void hideVirtualFloat() {
         if (virtualFloat != null) virtualFloat.dismiss();
     }

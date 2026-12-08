@@ -170,7 +170,7 @@ public class VirtualDisplayActivity extends AppCompatActivity {
             View old = sessionBox.getChildAt(i);
             Object tag = old.getTag();
             if (tag instanceof ShizukuVirtualDisplayManager.Session s) {
-                if (s.mirror != null) s.mirror.setFrameListener(null);
+                if (s.mirror != null) s.mirror.removeAuxListener(s.displayId);
             }
         }
         sessionBox.removeAllViews();
@@ -203,7 +203,7 @@ public class VirtualDisplayActivity extends AppCompatActivity {
                     thumb.setTag(cachedThumb);
                     noPreview.setVisibility(View.GONE);
                 }
-                session.mirror.setFrameListener(new top.bogey.touch_tool.service.display.MirrorDisplaySession.FrameListener() {
+                session.mirror.setAuxListener(session.displayId, new top.bogey.touch_tool.service.display.MirrorDisplaySession.FrameListener() {
                     @Override
                     public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {
                         runOnUiThread(() -> {

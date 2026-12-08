@@ -35,9 +35,6 @@ public class VirtualFloatController {
 
     private int displayId = -1;
     private ShizukuVirtualDisplayManager.Session session;
-    private SurfaceTexture previewTexture;
-    private android.view.Surface previewSurface;
-    private volatile boolean directRender = false;
 
     private boolean ballMode = false;
     private long lastTitleTap = 0L;
@@ -72,8 +69,8 @@ public class VirtualFloatController {
         this.displayId = displayId;
         session = attached;
         if (rootView == null) buildWindow();
-        // 预览页 finish 时会把输出切回 ImageReader，稍等它收尾再切到悬浮窗，避免抢 Surface
-        mainHandler.postDelayed(this::attachSurface, 600L);
+        // 预览页 finish 需要收尾（归还帧监听），稍等它收尾再接管
+        mainHandler.postDelayed(this::setupFramePath, 600L);
     }
 
     public void dismiss() {
@@ -124,7 +121,6 @@ public class VirtualFloatController {
         rootView.findViewById(R.id.contentBox).setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
 
-        texture.setSurfaceTextureListener(directRenderListener);
         texture.setOnTouchListener(this::handlePreviewTouch);
 
         bindDrag(rootView.findViewById(R.id.titleBar), true);
@@ -296,73 +292,64 @@ public class VirtualFloatController {
         }, 1000L);
     }
 
-    private final TextureView.SurfaceTextureListener directRenderListener = new TextureView.SurfaceTextureListener() {
-        @Override
-        public void onSurfaceTextureAvailable(@NonNull SurfaceTexture st, int width, int height) {
-            previewTexture = st;
-            if (session != null) {
-                // AQ3：画质档位——流畅档 buffer 减半，省电帧率优先
-                int bw = session.width, bh = session.height;
-                if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
-                    bw = Math.max(320, session.width / 2);
-                    bh = Math.max(320, session.height / 2);
-                }
-                st.setDefaultBufferSize(bw, bh);
+    /**
+     * 画面通道：帧回调绘制。
+     * 真相：MIUI 的 setVirtualDisplaySurface 热替换 invoke 成功但实际不生效（输出仍在
+     * ImageReader），悬浮窗 TextureView 只能收到切换瞬间的一帧——表现为画面冻结。
+     * 因此悬浮窗不依赖热替换，直接挂帧监听，把 ImageReader 每帧画到 TextureView。
+     */
+    private void setupFramePath() {
+        if (session == null || rootView == null) return;
+        session.mirror.setMaxFps(30);
+        session.mirror.setFrameListener(new MirrorDisplaySession.FrameListener() {
+            @Override
+            public void onFrame(android.graphics.Bitmap bitmap, long timestampMs) {
+                onMirrorFrame(bitmap, timestampMs);
             }
-            attachSurface();
-        }
 
-        @Override
-        public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture st, int width, int height) {
-            if (session != null) {
-                // AQ3：画质档位——流畅档 buffer 减半，省电帧率优先
-                int bw = session.width, bh = session.height;
-                if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
-                    bw = Math.max(320, session.width / 2);
-                    bh = Math.max(320, session.height / 2);
-                }
-                st.setDefaultBufferSize(bw, bh);
+            @Override
+            public void onError(String message) {
             }
-        }
-
-        @Override
-        public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture st) {
-            detachSurface();
-            return true;
-        }
-
-        @Override
-        public void onSurfaceTextureUpdated(@NonNull SurfaceTexture st) { }
-    };
-
-    /** 把虚拟屏输出切到悬浮窗的 SurfaceTexture。 */
-    private void attachSurface() {
-        if (session == null || previewTexture == null || previewSurface != null) return;
-        previewSurface = new android.view.Surface(previewTexture);
-        String err = session.mirror.switchSurface(previewSurface);
-        // C2 修复：switchSurface 成功返回空串（非 null），只判 null 会把成功当失败——
-        // release 掉刚切换成功的 Surface 且误报错误（与预览页 switchToPreview 判断一致）
-        if (err == null || err.isEmpty()) {
-            directRender = true;
-        } else {
-            previewSurface.release();
-            previewSurface = null;
-            Toast.makeText(service, "悬浮窗直渲失败：" + err, Toast.LENGTH_LONG).show();
-        }
+        });
     }
 
-    /** 释放悬浮窗画面：切回 ImageReader 通道，虚拟屏继续在后台跑。 */
+    /** 归还/接管帧监听（预览页打开时会覆盖，退出后悬浮窗要拿回来）。 */
+    public void retakeListener() {
+        setupFramePath();
+    }
+
+    public boolean isShowing() {
+        return rootView != null;
+    }
+
+    private void onMirrorFrame(android.graphics.Bitmap frame, long ts) {
+        if (rootView == null || texture == null || frame == null || frame.isRecycled()) return;
+        // 主监听拿到的是 wrapHardware 硬件位图，软件 Canvas 画不了，统一落一份软件拷贝
+        final android.graphics.Bitmap soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+        if (soft == null) return;
+        mainHandler.post(() -> {
+            if (texture == null || !texture.isAvailable() || soft.isRecycled()) return;
+            android.graphics.Canvas canvas = texture.lockCanvas();
+            if (canvas == null) return;
+            try {
+                canvas.drawColor(android.graphics.Color.BLACK);
+                canvas.drawBitmap(soft, null,
+                        new android.graphics.Rect(0, 0, canvas.getWidth(), canvas.getHeight()), null);
+            } catch (Throwable ignored) {
+            } finally {
+                try {
+                    texture.unlockCanvasAndPost(canvas);
+                } catch (Throwable ignored) {
+                }
+                if (soft != frame) soft.recycle();
+            }
+        });
+    }
+
+    /** 释放悬浮窗画面：摘掉帧监听，虚拟屏继续在后台跑。 */
     private void detachSurface() {
         if (session == null) return;
-        if (directRender) {
-            android.view.Surface reader = session.mirror.getReaderSurface();
-            if (reader != null) session.mirror.switchSurface(reader);
-            directRender = false;
-        }
-        if (previewSurface != null) {
-            previewSurface.release();
-            previewSurface = null;
-        }
+        session.mirror.setFrameListener(null);
     }
 
     /** 预览触摸：线性映射到副屏坐标，点按/滑动自动判别，走注入通道。 */

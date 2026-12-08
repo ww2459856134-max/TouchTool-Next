@@ -49,6 +49,18 @@ public class MirrorDisplaySession {
     private long lastCacheTs = 0L;
     private int frameCount = 0;
     private volatile FrameListener listener;
+    /** 辅助监听（管理页缩略图等）：按 key 注册，收到的帧是独立软件拷贝，不影响主监听。 */
+    private final java.util.Map<Integer, FrameListener> auxListeners = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 注册辅助帧监听（收独立拷贝，可与其他消费者并存）。 */
+    public void setAuxListener(int key, FrameListener l) {
+        if (l != null) auxListeners.put(key, l);
+        else auxListeners.remove(key);
+    }
+
+    public void removeAuxListener(int key) {
+        auxListeners.remove(key);
+    }
 
     /** 最近一帧缓存：供虚拟屏截图（任务目标屏路由）按需取用；帧位图由 GC 回收 */
     private volatile Bitmap lastFrameCache;
@@ -385,7 +397,7 @@ public class MirrorDisplaySession {
                         if (image == null || !running) return;
                         FrameListener current = listener;
                         boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
-                        if (current == null && !target) return;
+                        if (current == null && auxListeners.isEmpty() && !target) return;
                         long now = System.currentTimeMillis();
                         int effectiveFps = current != null ? maxFps : 10;
                         if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
@@ -402,6 +414,13 @@ public class MirrorDisplaySession {
                             if (snapshot != null) lastFrameCache = snapshot;
                         }
                         if (current != null) current.onFrame(bitmap, now);
+                        // 辅助监听收独立拷贝（主监听可能 recycle 原件）
+                        if (!auxListeners.isEmpty()) {
+                            for (FrameListener aux : auxListeners.values()) {
+                                Bitmap copy = copySnapshot(bitmap);
+                                if (copy != null) aux.onFrame(copy, now);
+                            }
+                        }
                     } catch (Throwable throwable) {
                         if (listener != null) listener.onError(throwable.getMessage());
                     } finally {
