@@ -464,6 +464,15 @@ public class MirrorDisplaySession {
         }
     }
 
+    /** 软件帧双缓冲（帧线程专用）：轮换写入，消费者拿走一份后下一帧写另一份，
+     *  被消费者 recycle 就地重建——稳态下零分配，消掉每帧 12MB createBitmap 的 GC 压力
+     *  （借鉴 Mika AgentDisplay 的 fullFrame 复用）。 */
+    private Bitmap swBufA;
+    private Bitmap swBufB;
+    private boolean swFlip = false;
+    /** 末行不带行填充时垫底用的等长缓冲（复用，只在需要更大时重建）。 */
+    private ByteBuffer swScratch;
+
     private Bitmap toBitmap(Image image) {
         Image.Plane plane = image.getPlanes()[0];
         ByteBuffer buffer = plane.getBuffer();
@@ -471,10 +480,30 @@ public class MirrorDisplaySession {
         int rowStride = plane.getRowStride();
         int width = rowStride / pixelStride;
         int height = image.getHeight();
-        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        buffer.rewind();
-        bitmap.copyPixelsFromBuffer(buffer);
-        return bitmap;
+        int need = width * height * pixelStride;
+        ByteBuffer src = buffer;
+        // 末行可能不带填充：缓冲比整幅位图短，直接拷会越界——垫一份等长缓冲再拷（Mika 踩过的坑）
+        if (buffer.remaining() < need) {
+            if (swScratch == null || swScratch.capacity() < need) {
+                swScratch = ByteBuffer.allocateDirect(need);
+            }
+            swScratch.clear();
+            swScratch.put(buffer);
+            while (swScratch.position() < need) swScratch.put((byte) 0);
+            swScratch.flip();
+            src = swScratch;
+        }
+        boolean useB = swFlip;
+        swFlip = !swFlip;
+        Bitmap b = useB ? swBufB : swBufA;
+        if (b == null || b.isRecycled() || b.getWidth() != width || b.getHeight() != height) {
+            b = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            if (useB) swBufB = b;
+            else swBufA = b;
+        }
+        src.rewind();
+        b.copyPixelsFromBuffer(src);
+        return b;
     }
 
     public void stop() {
@@ -505,6 +534,15 @@ public class MirrorDisplaySession {
             }
         } catch (Throwable ignored) {
         }
+        // 双缓冲随之退役（帧线程已停，无并发）
+        try {
+            if (swBufA != null) swBufA.recycle();
+            if (swBufB != null) swBufB.recycle();
+        } catch (Throwable ignored) {
+        }
+        swBufA = null;
+        swBufB = null;
+        swScratch = null;
         try {
             if (callbackThread != null) {
                 callbackThread.quitSafely();
