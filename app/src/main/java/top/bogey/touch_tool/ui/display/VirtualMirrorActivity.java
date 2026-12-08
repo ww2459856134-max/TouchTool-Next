@@ -523,15 +523,23 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        // 页面不可见时切回 ImageReader：任务截图的帧缓存要持续更新，直渲挂着缓存会停在旧画面
+        // 页面不可见时切回 ImageReader（帧缓存供任务截图持续更新），
+        // 并摘掉帧监听、把帧率压回省电档：M1 修复——此前帧路径恒挂监听，
+        // 预览退后台/熄屏后仍按 60fps 收帧并在主线程重绘，白白耗电
         switchBackToReader();
+        if (session != null) {
+            session.setFrameListener(null);
+            session.setMaxFps(10);
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        // 回到前台且 Surface 还活着时重新切回直渲
-        if (previewSurface != null && imageView.isAvailable() && attachedDisplayId > 0) {
+        // 回到前台：恢复帧率并重新挂帧监听（onPause 摘掉过）
+        if (session != null && attachedDisplayId > 0) {
+            session.setMaxFps(60);
+            session.setFrameListener(frameListener);
             switchToPreview();
         }
     }
