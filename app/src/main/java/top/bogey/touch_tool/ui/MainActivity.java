@@ -55,6 +55,10 @@ public class MainActivity extends FloatViewActivity {
         setContentView(binding.getRoot());
 
         SettingSaver.getInstance().init(this);
+
+        // 启动 1 秒后主线程空闲时预渲染设置页视图树（首次进入设置页直接取用）
+        binding.menuView.postDelayed(
+                () -> top.bogey.touch_tool.ui.setting.SettingView.prewarm(getLayoutInflater()), 1000);
     }
 
     @Override
@@ -107,7 +111,7 @@ public class MainActivity extends FloatViewActivity {
             // 下次进入是全量 XML 解析（转场首帧前阻塞，表现为"卡一下才显示"）；
             // 主线程空闲时提前造好，切换时零成本取用
             if (id != R.id.setting && !top.bogey.touch_tool.ui.setting.SettingView.hasPrewarmed()) {
-                binding.menuView.postDelayed(() -> top.bogey.touch_tool.ui.setting.SettingView.prewarm(getLayoutInflater()), 600);
+                binding.menuView.postDelayed(() -> top.bogey.touch_tool.ui.setting.SettingView.prewarm(getLayoutInflater()), 250);
             }
         });
 
