@@ -222,9 +222,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     private final MirrorDisplaySession.FrameListener frameListener = new MirrorDisplaySession.FrameListener() {
         @Override
         public void onFrame(Bitmap bitmap, long timestampMs) {
-            // 合帧投递：UI 线程繁忙时每帧 post 会导致排队堆积——Buffer 池（4 张）被占满后
-            // 反压虚拟屏渲染，副屏掉帧。改成只在 UI 线程调度一次，绘制时取最新一帧，
-            // 被跳过的帧立即 recycle 释放 Buffer，120fps 下也只按主屏 vsync 节奏画
+            // P2：帧线程硬件 Canvas 直绘（悬浮窗 v97 同款）——预览不再占用主线程，
+            // 主屏繁忙时预览滑动也不掉帧。老系统（API<23 / Surface 失效）兜底走
+            // FrameView 主线程路径
+            if (android.os.Build.VERSION.SDK_INT >= 23
+                    && previewSurface != null && previewSurface.isValid()) {
+                drawFrameHardware(bitmap);
+                return;
+            }
             Bitmap toRecycle = null;
             boolean schedule;
             synchronized (pendingLock) {
@@ -242,6 +247,45 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             mainHandler.post(() -> statusView.setText("失败：" + message));
         }
     };
+
+    private final android.graphics.Rect hwDst = new android.graphics.Rect();
+
+    /** P2：帧线程硬件 Canvas 直绘预览——帧位图直接 GPU blit 到 TextureView，零拷贝、
+     *  不进主线程；directRender 标志在首帧绘制成功后置位（复用触摸映射的 imageView 分支）。 */
+    private void drawFrameHardware(Bitmap bitmap) {
+        android.view.Surface s = previewSurface;
+        if (s == null || !s.isValid() || bitmap == null || bitmap.isRecycled()) return;
+        try {
+            android.graphics.Canvas canvas = s.lockHardwareCanvas();
+            if (canvas == null) canvas = s.lockCanvas(new android.graphics.Rect());
+            if (canvas == null) return;
+            try {
+                hwDst.set(0, 0, canvas.getWidth(), canvas.getHeight());
+                canvas.drawColor(android.graphics.Color.BLACK);
+                canvas.drawBitmap(bitmap, null, hwDst, null);
+            } finally {
+                s.unlockCanvasAndPost(canvas);
+            }
+            frames++;
+            long now = System.currentTimeMillis();
+            if (fpsWindowStart == 0L) fpsWindowStart = now;
+            if (now - fpsWindowStart >= 1000L) {
+                fps = (int) (frames * 1000L / (now - fpsWindowStart));
+                frames = 0;
+            }
+            if (!directRender) {
+                directRender = true;
+                mainHandler.post(() -> {
+                    frameView.setVisibility(View.INVISIBLE);
+                    imageView.setVisibility(View.VISIBLE);
+                    placeholder.setVisibility(View.GONE);
+                    placeholder.setText("等待画面…");
+                    refreshStatusNow();
+                });
+            }
+        } catch (Throwable ignored) {
+        }
+    }
 
     private void startSession() {
         int displayId = getIntent().getIntExtra(EXTRA_DISPLAY_ID, -1);
@@ -268,7 +312,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 // 副屏静止时系统不出新帧，先立即显示缓存的最近一帧，避免一直"等待画面"
                 android.graphics.Bitmap cached = session.getLastFrame();
                 if (cached != null && !directRender) {
-                    showFrame(cached);
+                    if (android.os.Build.VERSION.SDK_INT >= 23
+                            && previewSurface != null && previewSurface.isValid()) {
+                        drawFrameHardware(cached);
+                    } else {
+                        showFrame(cached);
+                    }
                 }
                 return;
             }
@@ -375,10 +424,14 @@ public class VirtualMirrorActivity extends AppCompatActivity {
 
         @Override
         public boolean onSurfaceTextureDestroyed(@androidx.annotation.NonNull SurfaceTexture st) {
-            // 页面销毁/视图隐藏时把输出切回 ImageReader，保证帧缓存（任务截图）继续更新
-            switchBackToReader();
+            // P2：预览恒走帧路径（不再切虚拟屏输出），这里只需释放绘制目标并复位状态
             previewSurface = null;
             previewTexture = null;
+            directRender = false;
+            mainHandler.post(() -> {
+                frameView.setVisibility(View.VISIBLE);
+                imageView.setVisibility(View.INVISIBLE);
+            });
             return true;
         }
 
@@ -443,20 +496,11 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     }
 
     private void switchBackToReader() {
-        if (!directRender || session == null) return;
+        // P2：预览不再切换虚拟屏输出（MIUI 热替换因合成裁边已废弃），
+        // 这里只复位界面状态——帧输出本来就没离开过 ImageReader
         directRender = false;
-        Surface reader = session.getReaderSurface();
-        if (reader != null) {
-            String err = session.switchSurface(reader);
-            if (err != null && !err.isEmpty()) {
-                mainHandler.post(() -> Toast.makeText(this, "恢复帧输出失败：" + err, Toast.LENGTH_LONG).show());
-            }
-        }
         frameView.setVisibility(View.VISIBLE);
         imageView.setVisibility(View.INVISIBLE);
-        // 帧缓存还是切换前的旧画面：先提示等待，帧恢复后自动隐藏
-        placeholder.setVisibility(View.VISIBLE);
-        placeholder.setText("正在恢复帧输出…");
     }
 
     /** 直渲帧到达：只做 fps 统计与占位隐藏，绘制由 TextureView 自主完成。 */

@@ -150,6 +150,17 @@ public class MirrorDisplaySession {
         }
     }
 
+    /** P3：截图缓存拷贝的专用低优先级线程——12MB 全屏拷贝挪出收帧线程，
+     *  滑动高峰期不再插在帧处理中间拉长单帧耗时。硬件位图在 image.close() 后
+     *  仍持原生缓冲引用，线程池里拷贝安全；池化软件帧最坏拷出撕裂的一帧，无碍。 */
+    private static final java.util.concurrent.ExecutorService CACHE_POOL =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "vd-cache");
+                t.setPriority(Thread.MIN_PRIORITY);
+                t.setDaemon(true);
+                return t;
+            });
+
     /**
      * 统一帧分发：主监听收原件（可 recycle），aux 监听收独立软件拷贝；
      * 有任何消费者存在时按 10fps 上限维护最近帧缓存（缩略图开局显示用），
@@ -163,8 +174,11 @@ public class MirrorDisplaySession {
         if (anyConsumer || target) {
             if (now - lastCacheTs >= 100L) {
                 lastCacheTs = now;
-                Bitmap snapshot = copySnapshot(bitmap);
-                if (snapshot != null) lastFrameCache = snapshot;
+                Bitmap frameRef = bitmap;
+                CACHE_POOL.execute(() -> {
+                    Bitmap snap = copySnapshot(frameRef);
+                    if (snap != null) lastFrameCache = snap;
+                });
             }
         }
         if (!anyConsumer) return;
@@ -232,6 +246,63 @@ public class MirrorDisplaySession {
         this.running = true;
     }
 
+    /** P1：帧处理调度器（Mika 式补帧）——来帧时不足间隔不丢帧，
+     *  postDelayed 到下一个时间槽再取一次最新帧，节奏均匀不扔尾帧。 */
+    private Handler frameHandler;
+    private boolean framePending = false;
+    private final Runnable frameProcessor = this::processLatestFrame;
+
+    private void scheduleFrameWork() {
+        if (framePending || !running || frameHandler == null) return;
+        long now = System.currentTimeMillis();
+        int effectiveFps = listener != null ? maxFps : 10;
+        if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
+        long minInterval = 1000L / Math.max(1, effectiveFps);
+        long wait = Math.max(0L, lastFrameTs + minInterval - now);
+        framePending = true;
+        frameHandler.postDelayed(frameProcessor, wait);
+    }
+
+    /** 帧线程上取最新一帧并分发（两处 ImageReader 共用）。 */
+    private void processLatestFrame() {
+        framePending = false;
+        ImageReader reader = imageReader;
+        if (reader == null || !running) return;
+        Image image = null;
+        try {
+            image = reader.acquireLatestImage();
+            if (image == null || !running) return;
+            boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
+            if (listener == null && auxListeners.isEmpty() && !target) {
+                // 没人看且非任务目标屏才直接丢弃；目标屏即使没开预览也要
+                // 持续缓存最近帧供图像识别/截图路由使用
+                return;
+            }
+            long now = System.currentTimeMillis();
+            int effectiveFps = listener != null ? maxFps : 10;
+            if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
+            int minInterval = 1000 / Math.max(1, effectiveFps);
+            if (now - lastFrameTs < minInterval) {
+                // P1：不丢帧——到下一个时间槽再取一次最新帧（acquireLatestImage 届时拿最新）
+                if (frameHandler != null && running) {
+                    framePending = true;
+                    frameHandler.postDelayed(frameProcessor, Math.max(1L, lastFrameTs + minInterval - now));
+                }
+                return;
+            }
+            Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
+            if (bitmap == null) return;
+            frameCount++;
+            lastFrameTs = now;
+            // 统一分发：主/辅监听 + 缓存（目标屏无人观看时也维护缓存）
+            dispatchFrame(bitmap, now, target);
+        } catch (Throwable throwable) {
+            if (listener != null) listener.onError(String.valueOf(throwable));
+        } finally {
+            if (image != null) image.close();
+        }
+    }
+
     /** 建屏并开始收帧，必须在后台线程调用。 */
     public void start(int width, int height, int dpi, FrameListener frameListener) {
         stop();
@@ -271,8 +342,8 @@ public class MirrorDisplaySession {
             }
             callbackThread = new HandlerThread("vd-frames");
             callbackThread.start();
+            frameHandler = new Handler(callbackThread.getLooper());
             // #4：收帧线程提优先级，防主屏 UI 繁忙时被排后。
-            // 应用进程不允许把线程提到 -8（内核 RLIMIT_NICE 限制），逐级降级尝试，全部失败也不影响建屏
             int[] priorities = {android.os.Process.THREAD_PRIORITY_URGENT_DISPLAY,
                     android.os.Process.THREAD_PRIORITY_DISPLAY,
                     android.os.Process.THREAD_PRIORITY_DEFAULT};
@@ -283,8 +354,6 @@ public class MirrorDisplaySession {
                 } catch (Throwable ignored) {
                 }
             }
-            Handler handler = new Handler(callbackThread.getLooper());
-
             int flags = baseFlags();
             if (android.os.Build.VERSION.SDK_INT >= 34) flags |= FLAG_OWN_FOCUS;
 
@@ -299,36 +368,7 @@ public class MirrorDisplaySession {
             running = true;
             frameCount = 0;
 
-            imageReader.setOnImageAvailableListener(reader -> {
-                Image image = null;
-                try {
-                    image = reader.acquireLatestImage();
-                    if (image == null || !running) return;
-                    boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
-                    if (listener == null && auxListeners.isEmpty() && !target) {
-                        // 没人看且非任务目标屏才直接丢弃；目标屏即使没开预览也要
-                        // 持续缓存最近帧供图像识别/截图路由使用（此前在这里提前
-                        // 返回导致预览关闭时缓存不更新，副屏截图永远是空）
-                        return;
-                    }
-                    long now = System.currentTimeMillis();
-                    // 预览限速：有监听者用 maxFps（受 fpsCap 约束）；无监听者恒 10fps（缓存足够用）
-                    int effectiveFps = listener != null ? maxFps : 10;
-                    if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
-                    int minInterval = 1000 / Math.max(1, effectiveFps);
-                    if (now - lastFrameTs < minInterval) return;
-                    Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
-                    if (bitmap == null) return;
-                    frameCount++;
-                    lastFrameTs = now;
-                    // 统一分发：主/辅监听 + 缓存（目标屏无人观看时也维护缓存）
-                    dispatchFrame(bitmap, now, target);
-                } catch (Throwable throwable) {
-                    if (listener != null) listener.onError(String.valueOf(throwable));
-                } finally {
-                    if (image != null) image.close();
-                }
-            }, handler);
+            imageReader.setOnImageAvailableListener(reader -> scheduleFrameWork(), frameHandler);
         } catch (Throwable throwable) {
             if (listener != null) listener.onError(String.valueOf(throwable));
             releaseQuietly();
@@ -411,29 +451,7 @@ public class MirrorDisplaySession {
             imageReader = newReader;
             readerSurface = newSurface;
             if (callbackThread != null) {
-                newReader.setOnImageAvailableListener(reader -> {
-                    Image image = null;
-                    try {
-                        image = reader.acquireLatestImage();
-                        if (image == null || !running) return;
-                        boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
-                        if (listener == null && auxListeners.isEmpty() && !target) return;
-                        long now = System.currentTimeMillis();
-                        int effectiveFps = listener != null ? maxFps : 10;
-                        if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
-                        int minInterval = 1000 / Math.max(1, effectiveFps);
-                        if (now - lastFrameTs < minInterval) return;
-                        Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
-                        if (bitmap == null) return;
-                        frameCount++;
-                        lastFrameTs = now;
-                        dispatchFrame(bitmap, now, target);
-                    } catch (Throwable throwable) {
-                        if (listener != null) listener.onError(String.valueOf(throwable));
-                    } finally {
-                        if (image != null) image.close();
-                    }
-                }, new Handler(callbackThread.getLooper()));
+                newReader.setOnImageAvailableListener(reader -> scheduleFrameWork(), frameHandler);
             }
             width = newW;
             height = newH;
@@ -543,6 +561,11 @@ public class MirrorDisplaySession {
         swBufA = null;
         swBufB = null;
         swScratch = null;
+        if (frameHandler != null) {
+            frameHandler.removeCallbacks(frameProcessor);
+            frameHandler = null;
+        }
+        framePending = false;
         try {
             if (callbackThread != null) {
                 callbackThread.quitSafely();
