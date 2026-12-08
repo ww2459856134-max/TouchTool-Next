@@ -536,12 +536,13 @@ public class VirtualDisplayActivity extends AppCompatActivity {
         }, ShizukuVirtualDisplayManager::applyPreset);
     }
 
-    /** 重启副屏：按原尺寸重建并拉回原应用；目标屏自动迁移到新屏 */
+    /** 重启副屏：按原尺寸重建并拉回原应用；目标屏自动迁移到新屏。应用被占用时自动热启动不杀进程 */
     private void restartOne(int displayId) {
         toast("正在重启副屏 #" + displayId + "…");
         ShizukuVirtualDisplayManager.async(this, (value, error) -> {
             if (error == null) {
-                toast("副屏已重启，新编号 #" + value);
+                String decision = ShizukuVirtualDisplayManager.lastRestartDecision;
+                toast("副屏已重启，新编号 #" + value + (decision.isEmpty() ? "" : "：" + decision));
             } else {
                 toast("重启失败：" + error);
             }

@@ -310,6 +310,60 @@ public class ShizukuVirtualDisplayManager {
         return displayId;
     }
 
+    /** 最近一次重启副屏的决策说明（供管理页 Toast 展示）。 */
+    public static volatile String lastRestartDecision = "";
+
+    /** 重启前先杀目标应用再重建的判定（借鉴 Mika ColdStart）。 */
+    public enum ColdStart {
+        /** 应用正在主屏被用户使用：热启动，绝不杀进程 */
+        IN_USE,
+        /** 应用在别的副屏上有任务：热启动，不杀进程 */
+        WARM,
+        /** 应用只在本副屏：冷启动，force-stop 拿干净状态 */
+        RESTART
+    }
+
+    /**
+     * 按 dumpsys 的各屏前台焦点判断目标应用当前落在哪：
+     * 主屏（displayId 0）前台 == 目标包 → IN_USE；其他副屏前台 == 目标包 → WARM；否则 RESTART。
+     */
+    private static ColdStart decideColdStart(int displayId, String pkg) {
+        if (pkg == null || pkg.isEmpty()) return ColdStart.RESTART;
+        try {
+            String dump = run("dumpsys window displays | grep -E \"Display: mDisplayId=|mCurrentFocus=\"");
+            if (dump == null) return ColdStart.RESTART;
+            int current = -1;
+            boolean visibleOnMain = false;
+            java.util.Set<Integer> onOtherDisplays = new java.util.HashSet<>();
+            for (String line : dump.split("\n")) {
+                String text = line.trim();
+                if (text.startsWith("Display: mDisplayId=")) {
+                    try {
+                        String rest = text.substring("Display: mDisplayId=".length());
+                        int end = rest.indexOf(' ');
+                        current = Integer.parseInt(end > 0 ? rest.substring(0, end) : rest);
+                    } catch (NumberFormatException ignored) {
+                        current = -1;
+                    }
+                } else if (text.startsWith("mCurrentFocus=") && text.contains("/")) {
+                    int slash = text.indexOf('/');
+                    int space = text.lastIndexOf(' ', slash);
+                    String focus = text.substring(space + 1, slash);
+                    if (focus.equals(pkg)) {
+                        if (current <= 0) visibleOnMain = true;
+                        else if (current != displayId) onOtherDisplays.add(current);
+                    }
+                }
+            }
+            if (visibleOnMain) return ColdStart.IN_USE;
+            if (!onOtherDisplays.isEmpty()) return ColdStart.WARM;
+            return ColdStart.RESTART;
+        } catch (Throwable throwable) {
+            log("判断应用状态失败，按冷启动处理：" + throwable);
+            return ColdStart.RESTART;
+        }
+    }
+
     /** "1080x1920/320" → {1080, 1920, 320} */
     private static int[] parsePreset(String preset) throws Exception {
         try {
@@ -321,7 +375,12 @@ public class ShizukuVirtualDisplayManager {
         }
     }
 
-    /** 重启某块副屏：按原尺寸重建并拉回原应用，返回新 displayId；任务目标屏跟随迁移 */
+    /** 重启某块副屏：按原尺寸重建并拉回原应用，返回新 displayId；任务目标屏跟随迁移。
+     *  抄 Mika 三态决策（ColdStart）：
+     *  IN_USE——应用此刻正显示在主屏上（用户亲手在用）：只重建副屏、热启动拉回，绝不杀进程；
+     *  WARM——应用在别的副屏上还有任务运行：不杀进程，热启动；
+     *  RESTART——应用只在本副屏上：force-stop 拿干净状态再冷启动。
+     *  dumpsys 判断失败时保守按 RESTART（保持原行为）。 */
     public static int restartDisplay(int displayId) throws Exception {
         Session old;
         synchronized (SESSIONS) {
@@ -332,6 +391,21 @@ public class ShizukuVirtualDisplayManager {
         int w = old.width;
         int h = old.height;
         int dpi = old.dpi;
+        ColdStart decision = decideColdStart(displayId, pkg);
+        if (decision == ColdStart.RESTART && pkg != null && !pkg.isEmpty()) {
+            try {
+                run("am force-stop " + pkg);
+            } catch (Throwable throwable) {
+                AppLog.e(throwable);
+            }
+        }
+        log("重启副屏 #" + displayId + " 决策：" + decision.name()
+                + (decision == ColdStart.RESTART ? "（冷启动）" : "（热启动，不杀进程）"));
+        lastRestartDecision = switch (decision) {
+            case IN_USE -> "应用正被主屏使用，热启动未杀进程";
+            case WARM -> "应用在其他副屏运行中，热启动未杀进程";
+            case RESTART -> "冷启动（已先关闭原应用）";
+        };
         closeDisplay(displayId);
         int newId = createDisplay(w + "x" + h + "/" + dpi);
         if (pkg != null && !pkg.isEmpty()) {
