@@ -40,13 +40,12 @@ public class FrameView extends View {
         invalidate();
     }
 
-    /** 当前图片在控件内的显示矩形（center-crop 铺满，超出部分被裁掉），用于坐标反算。 */
+    /** 当前图片在控件内的显示矩形（fitCenter 完整显示，不裁画面），用于坐标反算。 */
     public RectF imageRect() {
         RectF rect = new RectF(0, 0, getWidth(), getHeight());
         if (frame == null || getWidth() == 0 || frame.isRecycled()) return rect;
-        // 铺满：取 max 缩放比，画面填满控件不留黑边，超出控件的部分自然被裁剪；
-        // rect 可能超出控件边界（负 left/top），触摸反算按这个矩形走依然精确
-        float scale = Math.max(getWidth() / (float) frame.getWidth(), getHeight() / (float) frame.getHeight());
+        // 完整显示：取 min 缩放比，整幅画面都可见，比例不一致时居中留边
+        float scale = Math.min(getWidth() / (float) frame.getWidth(), getHeight() / (float) frame.getHeight());
         float w = frame.getWidth() * scale;
         float h = frame.getHeight() * scale;
         float left = (getWidth() - w) / 2f;

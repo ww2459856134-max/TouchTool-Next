@@ -395,10 +395,9 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     }
 
     /**
-     * TextureView 布局级 center-crop：视图宽高按「铺满」缩放（取较大的缩放比），
-     * 副屏画面铺满预览卡片不留黑边，超出卡片的部分被裁掉（窄长屏时裁上下、宽屏时裁左右）。
-     * 视图与副屏仍同比例，TextureView 默认拉伸填充无失真；触摸事件坐标相对视图本身，
-     * 视图即使超出卡片被裁，落在可见区域的触摸线性映射依然精确（裁掉的区域摸不到，符合预期）。
+     * TextureView 布局级 fitCenter：视图宽高按「完整显示」缩放（取较小的缩放比），
+     * 副屏画面全部可见（状态栏/底部栏一个不少），比例不一致时在卡片内居中留边。
+     * 视图与副屏同比例，TextureView 默认拉伸填充无失真；触摸线性映射精确。
      */
     private void applyFitTransform(int viewWidth, int viewHeight) {
         android.view.ViewParent p = imageView.getParent();
@@ -416,8 +415,8 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             }
             return;
         }
-        // 铺满：取 max（此前 min 是 fitCenter，副屏比例与卡片不一致时两侧留黑边）
-        float scale = Math.max(pw / (float) displayWidth, ph / (float) displayHeight);
+        // 完整显示：取 min（center-crop 会裁掉画面的上下/左右，用户要求整幅可见）
+        float scale = Math.min(pw / (float) displayWidth, ph / (float) displayHeight);
         int w = Math.round(displayWidth * scale);
         int h = Math.round(displayHeight * scale);
         android.view.ViewGroup.LayoutParams lp = imageView.getLayoutParams();
