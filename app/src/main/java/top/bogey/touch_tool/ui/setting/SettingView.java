@@ -112,15 +112,26 @@ public class SettingView extends Fragment {
         refreshIgnoreBattery();
     }
 
+    /** Tab 切换视图缓存：设置页布局大，避免每次切换重新 inflate */
+    private android.view.View cachedRoot;
+
+    @Override
+    public void onViewCreated(@androidx.annotation.NonNull View view, @androidx.annotation.Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        // 菜单随 viewLifecycle 注册：视图缓存复用后每次视图重建仍需重新挂（旧 owner 已自动注销）
+        if (binding != null) binding.toolBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
+    }
+
     @SuppressLint("SetTextI18n")
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        // 视图缓存：已建过则直接复用
+        if (cachedRoot != null) return cachedRoot;
         MainActivity activity = (MainActivity) requireActivity();
 
         binding = ViewSettingBinding.inflate(inflater, container, false);
 
-        binding.toolBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
 
         // 功能启用：点击整块切换服务开关
         binding.enableHero.setOnClickListener(v -> {
@@ -434,7 +445,8 @@ public class SettingView extends Fragment {
         // 点击版本号查看应用内日志
         binding.versionText.setOnClickListener(v -> showLogDialog());
 
-        return binding.getRoot();
+        cachedRoot = binding.getRoot();
+        return cachedRoot;
     }
 
     // 版本号弹窗：查看应用内日志，纯文本展示时间、分类、标签与内容，可按分类筛选

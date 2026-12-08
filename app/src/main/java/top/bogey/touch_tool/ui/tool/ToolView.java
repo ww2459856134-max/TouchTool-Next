@@ -34,9 +34,13 @@ public class ToolView extends Fragment {
     public static final String TOOL_MODEL_MANAGER = "model_manager";
     public static final String TOOL_VIRTUAL_DISPLAY = "virtual_display";
 
+    /** Tab 切换视图缓存：避免每次切换重新 inflate 工具列表 */
+    private android.view.View cachedRoot;
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        if (cachedRoot != null) return cachedRoot;
         ViewToolBinding binding = ViewToolBinding.inflate(inflater, container, false);
 
         List<ToolItem> items = new ArrayList<>();
@@ -51,7 +55,8 @@ public class ToolView extends Fragment {
         ToolViewAdapter adapter = new ToolViewAdapter(items);
         binding.toolList.setAdapter(adapter);
 
-        return binding.getRoot();
+        cachedRoot = binding.getRoot();
+        return cachedRoot;
     }
 
     public static void openTool(Context context, String toolName) {

@@ -86,10 +86,24 @@ public class TaskView extends Fragment implements TaskSaveListener {
         }
     };
 
+    /** Tab 切换视图缓存：Nav 每次切 Tab 都销毁重建视图，几十张任务卡片重新 inflate
+     * 叠加 300ms 转场动画必然掉帧——缓存根视图，二次进入零 inflate。 */
+    private android.view.View cachedRoot;
+    private com.google.android.material.tabs.TabLayoutMediator tabMediator;
+
+    @Override
+    public void onViewCreated(@androidx.annotation.NonNull View view, @androidx.annotation.Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        // 生命周期绑定类操作：每次视图创建都要重新挂（旧 viewLifecycle 销毁时已被自动移除）
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), callback);
+        binding.searchBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
+        TaskSaver.getInstance().addListener(this);
+    }
+
     @Override
     public void onDestroyView() {
         TaskSaver.getInstance().removeListener(this);
-        binding.tasksBox.setAdapter(null);
+        // 视图缓存复用：不清 adapter、不清 binding，下次切回零重建
         super.onDestroyView();
     }
 
@@ -103,14 +117,11 @@ public class TaskView extends Fragment implements TaskSaveListener {
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        // 视图缓存：已建过则直接复用（TabMediator/监听/菜单随视图保留，无需重建）
+        if (cachedRoot != null) return cachedRoot;
         MainActivity activity = (MainActivity) requireActivity();
-        activity.getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), callback);
 
         binding = ViewTaskBinding.inflate(inflater, container, false);
-
-        binding.searchBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
-
-        TaskSaver.getInstance().addListener(this);
 
         TaskSearchItemAdapter searchAdapter = new TaskSearchItemAdapter(this);
         binding.searchBox.setAdapter(searchAdapter);
@@ -233,7 +244,8 @@ public class TaskView extends Fragment implements TaskSaveListener {
             dialog.show();
         });
 
-        return binding.getRoot();
+        cachedRoot = binding.getRoot();
+        return cachedRoot;
     }
 
     public void resetTags() {
