@@ -140,12 +140,12 @@ public class VirtualMirrorActivity extends AppCompatActivity {
             imeVisible = insets.isVisible(android.view.WindowInsets.Type.ime());
             return v.onApplyWindowInsets(insets);
         });
-        // AQ3：预览画质档位切换（高清=原分辨率 buffer / 流畅=半分辨率省电）
+        // AQ3：预览画质档位切换（高清=60fps 帧率上限 / 流畅=30fps 省电更稳）
         findViewById(R.id.btnQuality).setOnClickListener(v -> {
             boolean toHq = !top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get();
             top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.set(toHq);
             setupPreviewBuffer();
-            Toast.makeText(this, toHq ? "预览画质：高清" : "预览画质：流畅（更省电）", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, toHq ? "预览画质：高清（60fps）" : "预览画质：流畅（30fps 更省电）", Toast.LENGTH_SHORT).show();
         });
         // 悬浮窗模式：把画面缩成可拖动小窗（Service 会等本页退场后接管直渲 Surface）
         findViewById(R.id.btnFloat).setOnClickListener(v -> {
@@ -254,7 +254,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 displayWidth = existing.width;
                 displayHeight = existing.height;
                 // 管理页为了缩略图把帧率压到 1fps，进预览要调回来
-                session.setMaxFps(120);
+                session.setMaxFps(60);
                 session.setFrameListener(frameListener);
                 statusView.setText("已附着副屏 #" + displayId + "，等待画面…");
                 startImeWatch();
@@ -284,7 +284,7 @@ public class VirtualMirrorActivity extends AppCompatActivity {
                 }
                 session = created.mirror;
                 attachedDisplayId = id;
-                session.setMaxFps(120);
+                session.setMaxFps(60);
                 session.setFrameListener(frameListener);
                 // 不再自动拉起应用：ActivityOptions 被 ROM 忽略时会把应用开到主屏，
                 // 表现为“一打开就跳到设置页”。改为提示用户从管理页启动应用。
@@ -388,21 +388,10 @@ public class VirtualMirrorActivity extends AppCompatActivity {
         }
     };
 
-    /** 按真实副屏分辨率设置直渲 buffer 与 fitCenter 变换（建屏/附着后调用）。 */
+    /** 画质档位：帧路径下调整帧率上限（高清=60fps / 流畅=30fps），帧率由镜像会话 maxFps 控制。 */
     private void setupPreviewBuffer() {
-        if (previewTexture == null || displayWidth <= 0) return;
-        // AQ3：画质档位——流畅档 buffer 减半（渲染更轻、帧率更稳），高清档原分辨率
-        int bw = displayWidth, bh = displayHeight;
-        if (!top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get()) {
-            bw = Math.max(320, displayWidth / 2);
-            bh = Math.max(320, displayHeight / 2);
-        }
-        previewTexture.setDefaultBufferSize(bw, bh);
-        applyFitTransform(imageView.getWidth(), imageView.getHeight());
-        if (imageView.getWidth() == 0) {
-            // 布局还没完成：等 layout 结束后用真实尺寸重算变换
-            imageView.post(() -> applyFitTransform(imageView.getWidth(), imageView.getHeight()));
-        }
+        if (session == null) return;
+        session.setMaxFps(top.bogey.touch_tool.bean.save.setting.SettingSaver.VD_PREVIEW_HQ.get() ? 60 : 30);
     }
 
     /**
@@ -442,23 +431,16 @@ public class VirtualMirrorActivity extends AppCompatActivity {
     }
 
     private void switchToPreview() {
-        if (previewSurface == null || session == null || attachedDisplayId <= 0) return;
-        String err = session.switchSurface(previewSurface);
-        if (err == null || err.isEmpty()) {
-            if (!directRender) {
-                directRender = true;
-                frameView.setVisibility(View.INVISIBLE);
-                imageView.setVisibility(View.VISIBLE);
-                placeholder.setVisibility(View.GONE);
-                refreshStatusNow();
-            }
-        } else {
-            // ROM 不支持热替换：回退 ImageReader + Bitmap 帧路径（listener 已附着，帧随后就来）
-            directRender = false;
-            frameView.setVisibility(View.VISIBLE);
-            imageView.setVisibility(View.INVISIBLE);
-            mainHandler.post(() -> Toast.makeText(this, "直渲不可用，已回退帧模式：" + err, Toast.LENGTH_SHORT).show());
-        }
+        // MIUI 直渲合成实测会把副屏画面放大裁边：内容按约 0.61 缩放显示（应为 0.453），
+        // 右侧约 14% 的画面被裁掉（桌面网格/应用右侧内容被切）。
+        // ImageReader 帧通道画面完整（截图路由/悬浮窗均为证），因此预览恒走帧路径，
+        // 不再把虚拟屏输出切到预览 Surface。帧路径用 FrameView 硬件位图零拷贝直绘，
+        // 帧率上限 60fps，画质与触摸映射都不受影响。
+        directRender = false;
+        frameView.setVisibility(View.VISIBLE);
+        imageView.setVisibility(View.INVISIBLE);
+        placeholder.setVisibility(View.GONE);
+        refreshStatusNow();
     }
 
     private void switchBackToReader() {
