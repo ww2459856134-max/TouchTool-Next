@@ -3,6 +3,7 @@ package top.bogey.touch_tool.service.display;
 import android.annotation.SuppressLint;
 import android.graphics.PixelFormat;
 import android.graphics.SurfaceTexture;
+import android.view.Surface;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -41,6 +42,13 @@ public class VirtualFloatController {
     private long lastMoveTs = 0L;
     /** 把手外延区：窗口右/下侧留白，缩放弧挂在外面不遮挡画面 */
     private int overhang = 0;
+    /** 绘制互斥：上一帧还没画完就丢掉新帧（acquireLatest 语义保证拿到的是最新画面） */
+    private final java.util.concurrent.atomic.AtomicBoolean drawing = new java.util.concurrent.atomic.AtomicBoolean(false);
+    /** 复用目标矩形，避免每帧分配 */
+    private final android.graphics.Rect dstRect = new android.graphics.Rect();
+    /** 硬件绘制通道：包 TextureView 的 SurfaceTexture，硬件 Canvas 直绘用 */
+    private android.view.Surface renderSurface;
+    private volatile boolean textureReady = false;
 
     public VirtualFloatController(MainAccessibilityService service) {
         this.service = service;
@@ -120,6 +128,38 @@ public class VirtualFloatController {
         // 挂在根上时画面会把底部两个圆角盖成方角）
         rootView.findViewById(R.id.contentBox).setClipToOutline(true);
         texture = rootView.findViewById(R.id.textureFloat);
+
+        // 硬件绘制通道：TextureView 不直接暴露 Surface（getSurface 该 SDK 不可见），
+        // 走监听拿 SurfaceTexture 包成 Surface，用 lockHardwareCanvas 做零拷贝 GPU blit
+        texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(@NonNull SurfaceTexture surfaceTexture, int width, int height) {
+                renderSurface = new Surface(surfaceTexture);
+                textureReady = true;
+            }
+
+            @Override
+            public void onSurfaceTextureSizeChanged(@NonNull SurfaceTexture surfaceTexture, int width, int height) {
+            }
+
+            @Override
+            public boolean onSurfaceTextureDestroyed(@NonNull SurfaceTexture surfaceTexture) {
+                textureReady = false;
+                android.view.Surface old = renderSurface;
+                renderSurface = null;
+                if (old != null) {
+                    try {
+                        old.release();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                return true;
+            }
+
+            @Override
+            public void onSurfaceTextureUpdated(@NonNull SurfaceTexture surfaceTexture) {
+            }
+        });
 
         texture.setOnTouchListener(this::handlePreviewTouch);
 
@@ -324,24 +364,53 @@ public class VirtualFloatController {
 
     private void onMirrorFrame(android.graphics.Bitmap frame, long ts) {
         if (rootView == null || texture == null || frame == null || frame.isRecycled()) return;
-        // 主监听拿到的是 wrapHardware 硬件位图，软件 Canvas 画不了，统一落一份软件拷贝
-        android.graphics.Bitmap soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
-        if (soft == null) return;
-        // 直接在收帧线程绘制：lockCanvas 由 Surface 锁保护，省掉主线程排队，
-        // 60fps 下每帧 copy+draw 约 10ms，带宽足够
+        // 小球模式窗口不可见，画了也是浪费带宽
+        if (ballMode) return;
+        // 丢帧保护：上一帧还没画完直接丢弃新帧（ImageReader 走 acquireLatestImage，
+        // 下一帧永远是最新的，丢了不会积累延迟）；否则绘制慢会让收帧线程排队堵塞
+        if (!drawing.compareAndSet(false, true)) return;
         try {
-            if (texture == null || !texture.isAvailable() || soft.isRecycled()) return;
-            android.graphics.Canvas canvas = texture.lockCanvas();
-            if (canvas == null) return;
+            if (texture == null || !textureReady || frame.isRecycled()) return;
+            android.graphics.Canvas canvas = null;
+            android.view.Surface surface = renderSurface;
+            // 硬件 Canvas 直绘：硬件位图直接 GPU blit 到 TextureView，
+            // 省掉每帧全屏 ARGB 软件拷贝（1080p 约 12MB/帧，60fps 就是 ~700MB/s 带宽）——
+            // 这是悬浮窗卡顿的最大头
+            if (android.os.Build.VERSION.SDK_INT >= 23 && surface != null && surface.isValid()) {
+                try {
+                    canvas = surface.lockHardwareCanvas();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (canvas != null && surface != null) {
+                try {
+                    dstRect.set(0, 0, texture.getWidth(), texture.getHeight());
+                    // 画面覆盖整个 dst，无需先 drawColor 清屏
+                    canvas.drawBitmap(frame, null, dstRect, null);
+                } finally {
+                    surface.unlockCanvasAndPost(canvas);
+                }
+                return;
+            }
+            // 降级：老系统硬件 Canvas 不可用，回退软件拷贝路径
+            android.graphics.Bitmap soft = frame.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+            if (soft == null) return;
             try {
-                canvas.drawColor(android.graphics.Color.BLACK);
-                canvas.drawBitmap(soft, null,
-                        new android.graphics.Rect(0, 0, canvas.getWidth(), canvas.getHeight()), null);
-            } finally {
-                texture.unlockCanvasAndPost(canvas);
-                soft.recycle();
+                if (texture == null || !texture.isAvailable() || soft.isRecycled()) return;
+                android.graphics.Canvas softCanvas = texture.lockCanvas();
+                if (softCanvas == null) return;
+                try {
+                    dstRect.set(0, 0, softCanvas.getWidth(), softCanvas.getHeight());
+                    softCanvas.drawBitmap(soft, null, dstRect, null);
+                } finally {
+                    texture.unlockCanvasAndPost(softCanvas);
+                    soft.recycle();
+                }
+            } catch (Throwable ignored) {
             }
         } catch (Throwable ignored) {
+        } finally {
+            drawing.set(false);
         }
     }
 
