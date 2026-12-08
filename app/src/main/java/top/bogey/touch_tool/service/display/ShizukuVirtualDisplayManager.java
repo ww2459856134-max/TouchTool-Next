@@ -788,6 +788,9 @@ public class ShizukuVirtualDisplayManager {
         pendingDirty = false;
     }
 
+    /** 最近一次触摸抬起注入是否成功（诊断显示用）。 */
+    public static volatile Boolean lastUpOk = null;
+
     public static void touchUp(int displayId, int x, int y) {
         ISuperUser superUser = SuperUser.getInstance();
         if (superUser instanceof top.bogey.touch_tool.service.super_user.shizuku.ShizukuSuperUser shizuku) {
@@ -796,6 +799,7 @@ public class ShizukuVirtualDisplayManager {
             if (preferInputManager) upOk = shizuku.injectUp(displayId, x, y);
             if (!upOk) upOk = shizuku.injectMotion(displayId, 2, x, y);
             log("touchUp ok=" + upOk + " gestureOk=" + gestureOk + " moved=" + gestureMoved);
+            lastUpOk = upOk;
             if (!gestureOk || !upOk) {
                 // 分步手势没被受理：位移大的按滑动补发，否则按点击补发
                 int dx = Math.abs(x - gestureStartX);

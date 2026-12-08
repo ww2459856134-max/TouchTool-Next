@@ -109,9 +109,11 @@ public class VirtualFloatController {
         overhang = Math.round(service.getResources().getDisplayMetrics().density * 24);
         int w = Math.round(screenW * 0.42f);
         int h = Math.round(w * (float) session.height / Math.max(1, session.width));
-        // 窗口总尺寸 = 画面 + 右/下外延（缩放弧挂在外面）
+        // 窗口总尺寸 = 画面 + 右/下外延（缩放弧挂在外面）；
+        // 高度必须补上标题栏 36dp——否则 TextureView 高度被压缩，宽高比偏离副屏比例，
+        // 触摸纵向映射整体偏移（表现为点击全部点错位置）
         params.width = w + overhang;
-        params.height = h + overhang;
+        params.height = h + overhang + titleBarPx();
         params.x = screenW - w - overhang - 24;
         params.y = Math.round(screenH * 0.18f);
 
@@ -147,6 +149,11 @@ public class VirtualFloatController {
         root.setPadding(0, 0, overhang, overhang);
     }
 
+    /** 标题栏高度像素值（与布局 titleBar 36dp 保持一致）。 */
+    private int titleBarPx() {
+        return Math.round(service.getResources().getDisplayMetrics().density * 36);
+    }
+
     /** 收起/展开：小球模式隐藏完整窗口，只留圆形帧数球，窗口尺寸跟随切换。 */
     private void setBallMode(boolean toBall) {
         if (rootView == null) return;
@@ -165,8 +172,9 @@ public class VirtualFloatController {
             applyOverhang(rootView);
             int screenW = service.getResources().getDisplayMetrics().widthPixels;
             int w = Math.round(screenW * 0.42f);
+            // 同 buildWindow：高度补标题栏，保证 TextureView 宽高比 = 副屏比例
             params.width = w + overhang;
-            params.height = Math.round(w * (float) session.height / Math.max(1, session.width)) + overhang;
+            params.height = Math.round(w * (float) session.height / Math.max(1, session.width)) + overhang + titleBarPx();
         }
         windowManager.updateViewLayout(rootView, params);
     }
@@ -247,11 +255,12 @@ public class VirtualFloatController {
                     if (d0 < 1f) d0 = 1f;
                     float scale = d1 / d0;
                     int screenW = service.getResources().getDisplayMetrics().widthPixels;
-                    int minTotal = Math.round(service.getResources().getDisplayMetrics().density * 120) + overhang;
-                    int maxTotal = Math.round(screenW * 0.92f) + overhang;
-                    int totalW = Math.round(o[2] * scale);
+                    int minTotal = Math.round(service.getResources().getDisplayMetrics().density * 120) + overhang + titleBarPx();
+                    int maxTotal = Math.round(screenW * 0.92f) + overhang + titleBarPx();
+                    // 对画面部分（扣除标题栏与外延）等比缩放，标题栏高度固定不缩
+                    int totalW = Math.round((o[2] - overhang) * scale) + overhang;
+                    int totalH = Math.round((o[3] - overhang - titleBarPx()) * scale) + overhang + titleBarPx();
                     totalW = Math.max(minTotal, Math.min(maxTotal, totalW));
-                    int totalH = Math.round(o[3] * scale);
                     params.width = totalW;
                     params.height = totalH;
                     windowManager.updateViewLayout(rootView, params);
@@ -276,7 +285,12 @@ public class VirtualFloatController {
                 Long frames = ShizukuVirtualDisplayManager.frameCounts().get(displayId);
                 int fps = frames == null ? 0 : frames.intValue();
                 View ball = rootView.findViewById(R.id.floatBall);
-                if (ball.getVisibility() == View.VISIBLE) ((TextView) ball).setText(String.valueOf(fps));
+                if (ball.getVisibility() == View.VISIBLE) {
+                    // 帧数 + 最近注入状态：点击无效时可一眼看出注入层是否成功
+                    Boolean upOk = ShizukuVirtualDisplayManager.lastUpOk;
+                    String diag = upOk == null ? "" : (upOk ? " ✓" : " ✗注入");
+                    ((TextView) ball).setText(fps + diag);
+                }
                 mainHandler.postDelayed(this, 1000L);
             }
         }, 1000L);
