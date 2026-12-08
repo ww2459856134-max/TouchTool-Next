@@ -61,7 +61,12 @@ public class VirtualHomeActivity extends AppCompatActivity {
             });
         }, "vd-home-apps").start();
         grid.setOnItemClickListener((parent, view, position, id) -> {
-            List<AppEntry> apps = loadApps();
+            // M2：后台列表没加载完时绝不能在主线程同步 loadApps()（全量查询会卡 UI 数秒）
+            List<AppEntry> apps = allApps;
+            if (apps == null) {
+                Toast.makeText(this, "应用列表还在加载，稍候再点", Toast.LENGTH_SHORT).show();
+                return;
+            }
             if (position >= apps.size()) return;
             AppEntry entry = apps.get(position);
             new Thread(() -> ShizukuVirtualDisplayManager.run(
@@ -69,7 +74,7 @@ public class VirtualHomeActivity extends AppCompatActivity {
         });
     }
 
-    private List<AppEntry> allApps;
+    private volatile List<AppEntry> allApps;
 
     private List<AppEntry> loadApps() {
         if (allApps != null) return allApps;

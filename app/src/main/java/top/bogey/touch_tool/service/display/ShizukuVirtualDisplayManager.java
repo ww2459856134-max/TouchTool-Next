@@ -923,7 +923,11 @@ public class ShizukuVirtualDisplayManager {
                     int slash = text.indexOf('/');
                     int space = text.lastIndexOf(' ', slash);
                     String pkg = text.substring(space + 1, slash);
-                    if (isSafePackage(pkg)) packages.add(pkg);
+                    // M3：绝不 force-stop 自己——副屏桌面是自家应用，杀了它等于
+                    // 杀死整个进程（无障碍服务、悬浮窗、全部虚拟屏会话跟着陪葬）
+                    if (isSafePackage(pkg) && !top.bogey.touch_tool.MainApplication.getInstance().getPackageName().equals(pkg)) {
+                        packages.add(pkg);
+                    }
                 }
             }
             for (String pkg : packages) {

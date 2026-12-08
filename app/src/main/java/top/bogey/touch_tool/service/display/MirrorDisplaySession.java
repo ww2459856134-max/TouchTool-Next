@@ -150,12 +150,46 @@ public class MirrorDisplaySession {
         }
     }
 
-    /** 取最近一帧的拷贝（软件位图），调用方可安全持有/绘制 */
+    /**
+     * 统一帧分发：主监听收原件（可 recycle），aux 监听收独立软件拷贝；
+     * 有任何消费者存在时按 10fps 上限维护最近帧缓存（缩略图开局显示用），
+     * 纯目标屏（无人观看）也照常维护缓存供截图路由。
+     * C1：此前 start() 的回调副本漏掉 aux 分发与空检查放宽，管理页缩略图收不到新画面。
+     */
+    private void dispatchFrame(Bitmap bitmap, long now, boolean target) {
+        if (bitmap == null || bitmap.isRecycled()) return;
+        FrameListener current = listener;
+        boolean anyConsumer = current != null || !auxListeners.isEmpty();
+        if (anyConsumer || target) {
+            if (now - lastCacheTs >= 100L) {
+                lastCacheTs = now;
+                Bitmap snapshot = copySnapshot(bitmap);
+                if (snapshot != null) lastFrameCache = snapshot;
+            }
+        }
+        if (!anyConsumer) return;
+        try {
+            current.onFrame(bitmap, now);
+        } catch (Throwable ignored) {
+        }
+        if (!auxListeners.isEmpty()) {
+            for (FrameListener aux : auxListeners.values()) {
+                Bitmap copy = copySnapshot(bitmap);
+                if (copy != null) {
+                    try {
+                        aux.onFrame(copy, now);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+        }
+    }
+
+    /** 取最近一帧的拷贝（软件位图），调用方可安全持有/绘制；M1：拷贝失败返回 null，绝不交出缓存原件 */
     public Bitmap getLastFrame() {
         Bitmap b = lastFrameCache;
         if (b == null || b.isRecycled()) return null;
-        Bitmap snapshot = copySnapshot(b);
-        return snapshot != null ? snapshot : b;
+        return copySnapshot(b);
     }
 
     public long getLastFrameTs() {
@@ -270,9 +304,8 @@ public class MirrorDisplaySession {
                 try {
                     image = reader.acquireLatestImage();
                     if (image == null || !running) return;
-                    FrameListener current = listener;
                     boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
-                    if (current == null && !target) {
+                    if (listener == null && auxListeners.isEmpty() && !target) {
                         // 没人看且非任务目标屏才直接丢弃；目标屏即使没开预览也要
                         // 持续缓存最近帧供图像识别/截图路由使用（此前在这里提前
                         // 返回导致预览关闭时缓存不更新，副屏截图永远是空）
@@ -280,30 +313,18 @@ public class MirrorDisplaySession {
                     }
                     long now = System.currentTimeMillis();
                     // 预览限速：有监听者用 maxFps（受 fpsCap 约束）；无监听者恒 10fps（缓存足够用）
-                    int effectiveFps = current != null ? maxFps : 10;
+                    int effectiveFps = listener != null ? maxFps : 10;
                     if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
                     int minInterval = 1000 / Math.max(1, effectiveFps);
                     if (now - lastFrameTs < minInterval) return;
-                    // 快照拷贝与预览帧率解耦：全屏 ARGB 软件拷贝约 12MB，
-                    // 跟着预览 90fps 跑会吃掉 ~1GB/s 内存带宽并造成 GC 抖动；
-                    // 图像识别 10fps 足够，拷贝恒 ≤10fps
-                    boolean needCache = target && now - lastCacheTs >= 100L;
                     Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
                     if (bitmap == null) return;
                     frameCount++;
                     lastFrameTs = now;
-                    // 目标屏时存一份独立软件拷贝（UI 路径会 recycle 原始帧位图，
-                    // 缓存必须与 UI 实例隔离）；无人观看且非目标屏时维持原有的省拷贝行为
-                    if (needCache) {
-                        lastCacheTs = now;
-                        Bitmap snapshot = copySnapshot(bitmap);
-                        if (snapshot != null) lastFrameCache = snapshot;
-                    }
-                    if (current != null) {
-                        current.onFrame(bitmap, now);
-                    }
+                    // 统一分发：主/辅监听 + 缓存（目标屏无人观看时也维护缓存）
+                    dispatchFrame(bitmap, now, target);
                 } catch (Throwable throwable) {
-                    if (listener != null) listener.onError(throwable.getMessage());
+                    if (listener != null) listener.onError(String.valueOf(throwable));
                 } finally {
                     if (image != null) image.close();
                 }
@@ -395,34 +416,20 @@ public class MirrorDisplaySession {
                     try {
                         image = reader.acquireLatestImage();
                         if (image == null || !running) return;
-                        FrameListener current = listener;
                         boolean target = ShizukuVirtualDisplayManager.isTaskTarget(displayId);
-                        if (current == null && auxListeners.isEmpty() && !target) return;
+                        if (listener == null && auxListeners.isEmpty() && !target) return;
                         long now = System.currentTimeMillis();
-                        int effectiveFps = current != null ? maxFps : 10;
+                        int effectiveFps = listener != null ? maxFps : 10;
                         if (fpsCap > 0 && fpsCap < effectiveFps) effectiveFps = fpsCap;
                         int minInterval = 1000 / Math.max(1, effectiveFps);
                         if (now - lastFrameTs < minInterval) return;
-                        boolean needCache = target && now - lastCacheTs >= 100L;
                         Bitmap bitmap = hardwareBuffers ? wrapHardware(image) : toBitmap(image);
                         if (bitmap == null) return;
                         frameCount++;
                         lastFrameTs = now;
-                        if (needCache) {
-                            lastCacheTs = now;
-                            Bitmap snapshot = copySnapshot(bitmap);
-                            if (snapshot != null) lastFrameCache = snapshot;
-                        }
-                        if (current != null) current.onFrame(bitmap, now);
-                        // 辅助监听收独立拷贝（主监听可能 recycle 原件）
-                        if (!auxListeners.isEmpty()) {
-                            for (FrameListener aux : auxListeners.values()) {
-                                Bitmap copy = copySnapshot(bitmap);
-                                if (copy != null) aux.onFrame(copy, now);
-                            }
-                        }
+                        dispatchFrame(bitmap, now, target);
                     } catch (Throwable throwable) {
-                        if (listener != null) listener.onError(throwable.getMessage());
+                        if (listener != null) listener.onError(String.valueOf(throwable));
                     } finally {
                         if (image != null) image.close();
                     }
