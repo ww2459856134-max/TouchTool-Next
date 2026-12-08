@@ -103,6 +103,12 @@ public class MainActivity extends FloatViewActivity {
             // 目的地由代码切换（返回、深链）时同步底部选中项
             MenuItem item = binding.menuView.getMenu().findItem(id);
             if (item != null && !item.isChecked()) binding.menuView.setSelectedItemId(id);
+            // 不在设置页时空闲预热设置页视图：设置页是栈顶，后退切走即销毁实例，
+            // 下次进入是全量 XML 解析（转场首帧前阻塞，表现为"卡一下才显示"）；
+            // 主线程空闲时提前造好，切换时零成本取用
+            if (id != R.id.setting && !top.bogey.touch_tool.ui.setting.SettingView.hasPrewarmed()) {
+                binding.menuView.postDelayed(() -> top.bogey.touch_tool.ui.setting.SettingView.prewarm(getLayoutInflater()), 600);
+            }
         });
 
         String runningError = SettingSaver.APP_RUNNING_ERROR.get();

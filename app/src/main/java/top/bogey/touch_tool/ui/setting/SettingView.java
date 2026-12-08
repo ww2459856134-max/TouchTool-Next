@@ -119,6 +119,24 @@ public class SettingView extends Fragment {
     /** Tab 切换视图缓存：设置页布局大，避免每次切换重新 inflate */
     private android.view.View cachedRoot;
 
+    /** 预热绑定：设置页在 Nav 里是栈顶，后退切走即销毁实例，再进就是全量重建——
+     * 转场首帧前的 XML 解析+几十个自定义控件创建就是"卡一下才显示"。
+     * 主线程空闲时提前把视图树造好存这里，切换时直接取用。 */
+    private static ViewSettingBinding prewarmedBinding;
+
+    public static boolean hasPrewarmed() {
+        return prewarmedBinding != null;
+    }
+
+    public static void prewarm(LayoutInflater inflater) {
+        if (prewarmedBinding != null) return;
+        try {
+            prewarmedBinding = ViewSettingBinding.inflate(inflater, null, false);
+        } catch (Throwable ignored) {
+            prewarmedBinding = null;
+        }
+    }
+
     @Override
     public void onViewCreated(@androidx.annotation.NonNull View view, @androidx.annotation.Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
@@ -134,7 +152,10 @@ public class SettingView extends Fragment {
         if (cachedRoot != null) return cachedRoot;
         MainActivity activity = (MainActivity) requireActivity();
 
-        binding = ViewSettingBinding.inflate(inflater, container, false);
+        // 优先用预热好的视图树（零解析成本），没有才现场 inflate
+        binding = prewarmedBinding;
+        prewarmedBinding = null;
+        if (binding == null) binding = ViewSettingBinding.inflate(inflater, container, false);
 
 
         // 功能启用：点击整块切换服务开关
