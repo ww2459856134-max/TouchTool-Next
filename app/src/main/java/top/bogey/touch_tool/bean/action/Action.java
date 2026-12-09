@@ -27,9 +27,14 @@ import top.bogey.touch_tool.bean.pin.pin_objects.PinAdd;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinBase;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinMap;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinObject;
+import top.bogey.touch_tool.bean.other.log.LogInfo;
+import top.bogey.touch_tool.bean.other.log.NormalLog;
 import top.bogey.touch_tool.bean.pin.pin_objects.pin_list.PinList;
+import top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString;
 import top.bogey.touch_tool.bean.save.setting.SettingSaver;
+import top.bogey.touch_tool.bean.save.variable.VariableSaver;
 import top.bogey.touch_tool.bean.task.Task;
+import top.bogey.touch_tool.bean.task.Variable;
 import top.bogey.touch_tool.service.TaskRunnable;
 import top.bogey.touch_tool.utils.AppLog;
 import top.bogey.touch_tool.utils.GsonUtil;
@@ -321,21 +326,47 @@ public abstract class Action extends Identity implements PinListener {
         // 未匹配到变量的占位符原样保留（方便发现拼写错误），任何异常都不影响任务继续执行
         T value = returnValue(pin.getValue());
         PinObject live = pin.getValue();
-        if (live instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString
-                && live.toString() != null && live.toString().contains("{")) {
+        if (live instanceof PinString src
+                && src.getValue() != null && src.getValue().contains("{")) {
             try {
-                String original = live.toString();
+                String original = src.getValue();
                 String replaced = top.bogey.touch_tool.utils.VariableInterpolation.interpolate(
                         runnable.getTask(), original);
-                if (value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString copyString) {
+                if (value instanceof PinString copyString) {
                     copyString.setValue(replaced);
                 } else if (!replaced.equals(original)) {
                     @SuppressWarnings("unchecked")
-                    T newValue = (T) new top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString(replaced);
+                    T newValue = (T) new PinString(replaced);
                     value = newValue;
                 }
-            } catch (Throwable ignored) {
-                // 插值失败保持针脚原值
+                // 诊断：占位符没被替换时，把任务内与全局变量的实际名字和值写进日志，方便定位找不到变量的原因
+                if (replaced.equals(original)) {
+                    StringBuilder diag = new StringBuilder("[插值] 未替换 ").append(original).append("；任务变量:");
+                    List<Variable> vars = runnable.getTask().getVariables();
+                    if (vars.isEmpty()) diag.append(" 无");
+                    for (Variable v : vars) {
+                        PinObject sv = v.getSaveValue();
+                        diag.append(" ").append(v.getTitle()).append("=")
+                                .append(sv == null ? "空" : sv.getClass().getSimpleName() + ":" + sv);
+                    }
+                    diag.append("；全局变量:");
+                    List<Variable> globals = VariableSaver.getInstance().getVars();
+                    if (globals.isEmpty()) diag.append(" 无");
+                    for (Variable v : globals) {
+                        PinObject sv = v.getSaveValue();
+                        diag.append(" ").append(v.getTitle()).append("=")
+                                .append(sv == null ? "空" : sv.getClass().getSimpleName() + ":" + sv);
+                    }
+                    runnable.addLog(new LogInfo(new NormalLog(diag.toString())), 0);
+                }
+            } catch (Throwable t) {
+                // 插值异常时把根因和出错位置写进日志，不影响任务继续执行
+                Throwable cause = t.getCause() != null ? t.getCause() : t;
+                StackTraceElement[] stack = cause.getStackTrace();
+                String where = stack.length > 0
+                        ? " @" + stack[0].getClassName().replace("top.bogey.touch_tool.", "") + "." + stack[0].getMethodName() + ":" + stack[0].getLineNumber()
+                        : "";
+                runnable.addLog(new LogInfo(new NormalLog("[插值] 异常:" + cause + where)), 0);
             }
         }
         return value;
