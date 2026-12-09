@@ -177,6 +177,7 @@
     <string name="pin_string_select">单选</string>
     <string name="pin_string_select_hint">选项(逗号分隔)</string>
     <string name="pin_string_full_screen_edit">全屏编辑</string>
+    <string name="pin_string_insert_variable">插入变量</string>
 
     <string name="pin_number_integer">整数</string>
     <string name="pin_number_float">小数</string>

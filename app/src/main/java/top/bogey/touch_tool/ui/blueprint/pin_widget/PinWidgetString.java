@@ -60,6 +60,22 @@ import top.bogey.touch_tool.utils.listener.TextChangedListener;
 public class PinWidgetString extends PinWidget<PinString> {
     private final PinWidgetInputBinding binding;
 
+    @SuppressLint("SetTextI18n")
+    private void insertVariable() {
+        new SelectVariableDialog(getContext(), card.getTask(), name -> {
+            if (name == null || name.isEmpty()) return;
+            String old = binding.editText.getText() == null ? "" : binding.editText.getText().toString();
+            int start = binding.editText.getSelectionEnd();
+            if (start < 0 || start > old.length()) start = old.length();
+            String insert = "{" + name + "}";
+            String newText = old.substring(0, start) + insert + old.substring(start);
+            pinBase.setValue(newText);
+            pinView.getPin().notifyValueUpdated(card.getTask());
+            binding.editText.setText(newText);
+            binding.editText.setSelection(start + insert.length());
+        }).show();
+    }
+
     private final ActionMode.Callback callback = new ActionMode.Callback() {
         @Override
         public boolean onCreateActionMode(ActionMode mode, Menu menu) {
@@ -77,6 +93,11 @@ public class PinWidgetString extends PinWidget<PinString> {
             if (item.getItemId() == R.id.fullScreen) {
                 mode.finish();
                 new SelectEditTextDialog(getContext(), binding.editText, binding.editText::setText).show();
+                return true;
+            }
+            if (item.getItemId() == R.id.insertVariable) {
+                mode.finish();
+                insertVariable();
                 return true;
             }
             return false;
@@ -138,6 +159,10 @@ public class PinWidgetString extends PinWidget<PinString> {
 
         binding.editText.setEnabled(false);
         binding.pickButton.setVisibility(VISIBLE);
+
+        // 快速插值：变量按钮对全部文本子类型可见；长按文本的选择菜单里也提供「插入变量」兜底入口
+        binding.varButton.setVisibility(VISIBLE);
+        binding.varButton.setOnClickListener(v -> insertVariable());
 
         binding.editText.setCustomSelectionActionModeCallback(callback);
         binding.editText.setCustomInsertionActionModeCallback(callback);
@@ -325,20 +350,7 @@ public class PinWidgetString extends PinWidget<PinString> {
                         pinView.getPin().notifyValueUpdated(card.getTask());
                     }
                 });
-                // 快速插值：点变量按钮弹出变量列表（带当前值预览），点选后把 {变量名} 插入到光标处
-                binding.varButton.setVisibility(VISIBLE);
-                binding.varButton.setOnClickListener(v -> new SelectVariableDialog(getContext(), card.getTask(), name -> {
-                    if (name == null || name.isEmpty()) return;
-                    String old = pinBase.getValue() == null ? "" : pinBase.getValue();
-                    int start = binding.editText.getSelectionEnd();
-                    if (start < 0 || start > old.length()) start = old.length();
-                    String insert = "{" + name + "}";
-                    String newText = old.substring(0, start) + insert + old.substring(start);
-                    pinBase.setValue(newText);
-                    pinView.getPin().notifyValueUpdated(card.getTask());
-                    binding.editText.setText(newText);
-                    binding.editText.setSelection(start + insert.length());
-                }).show());
+                binding.pickButton.setVisibility(GONE);
             }
         }
     }

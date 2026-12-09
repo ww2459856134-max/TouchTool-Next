@@ -7,4 +7,9 @@
         android:title="@string/pin_string_full_screen_edit"
         app:showAsAction="always" />
 
+    <item
+        android:id="@+id/insertVariable"
+        android:title="@string/pin_string_insert_variable"
+        app:showAsAction="always" />
+
 </menu>
