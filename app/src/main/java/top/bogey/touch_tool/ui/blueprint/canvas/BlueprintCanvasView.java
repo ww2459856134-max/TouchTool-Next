@@ -1,5 +1,7 @@
 package top.bogey.touch_tool.ui.blueprint.canvas;
 
+import top.bogey.touch_tool.R;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.DialogInterface;
@@ -795,6 +797,12 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
         }
 
         @Override // top.bogey.touch_tool.ui.blueprint.engine.BlueprintGestureMachine.Callbacks
+        public void onRunBadgeClick(CardNode card) {
+            Intrinsics.checkNotNullParameter(card, "card");
+            BlueprintCanvasView.this.showRunResultDialog(card);
+        }
+
+        @Override // top.bogey.touch_tool.ui.blueprint.engine.BlueprintGestureMachine.Callbacks
         public void onPinPickerClick(CardNode card, PinNode pinNode) {
             Intrinsics.checkNotNullParameter(card, "card");
             Intrinsics.checkNotNullParameter(pinNode, "pinNode");
@@ -1122,6 +1130,88 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
         canvas.drawRoundRect(this.highlightRectWorld.left, this.highlightRectWorld.top, this.highlightRectWorld.right, this.highlightRectWorld.bottom, f2, f2, this.palette.strokePaint);
         this.palette.strokePaint.setAlpha(255);
         canvas.restore();
+    }
+
+    /** 点击运行结果角标：弹出该动作最近一次运行的详情（状态/耗时/输出值/失败截图）。 */
+    public void showRunResultDialog(CardNode card) {
+        top.bogey.touch_tool.bean.other.run.ActionRunResult result =
+                top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(card.actionId);
+        android.content.Context ctx = getContext();
+        if (result == null) {
+            android.widget.Toast.makeText(ctx, R.string.run_result_none, android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        StringBuilder message = new StringBuilder();
+        long beginTime = top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().getRunBeginTime(result.taskId);
+        if (result.timestamp < beginTime) {
+            message.append(ctx.getString(R.string.run_result_stale)).append("\n\n");
+        }
+        int statusRes;
+        switch (result.status) {
+            case top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_RUNNING -> statusRes = R.string.run_result_running;
+            case top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS -> statusRes = R.string.run_result_success;
+            case top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_UNACHIEVED -> statusRes = R.string.run_result_unachieved;
+            default -> statusRes = R.string.run_result_failed;
+        }
+        message.append(ctx.getString(statusRes));
+        if (result.status != top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_RUNNING) {
+            message.append(" · ").append(ctx.getString(R.string.run_result_duration)).append(" ")
+                    .append(top.bogey.touch_tool.bean.other.run.ActionRunResult.formatDuration(result.duration));
+        }
+        if (!result.outputs.isEmpty()) {
+            message.append("\n\n");
+            for (String[] output : result.outputs) {
+                message.append(output[0]).append(": ").append(output[1]).append("\n");
+            }
+        } else {
+            message.append("\n\n").append(ctx.getString(R.string.run_result_no_output));
+        }
+
+        android.widget.LinearLayout layout = new android.widget.LinearLayout(ctx);
+        layout.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) android.util.TypedValue.applyDimension(
+                android.util.TypedValue.COMPLEX_UNIT_DIP, 20, ctx.getResources().getDisplayMetrics());
+        layout.setPadding(pad, pad, pad, 0);
+
+        android.widget.TextView messageView = new android.widget.TextView(ctx);
+        messageView.setText(message.toString());
+        messageView.setTextSize(13);
+        layout.addView(messageView, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 失败截图缩略图
+        if (result.screenshotPath != null && new java.io.File(result.screenshotPath).exists()) {
+            android.widget.TextView shotHint = new android.widget.TextView(ctx);
+            shotHint.setText(R.string.run_result_screenshot);
+            shotHint.setTextSize(12);
+            shotHint.setPadding(0, pad / 2, 0, 8);
+            layout.addView(shotHint, new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            android.widget.ImageView shotView = new android.widget.ImageView(ctx);
+            shotView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(result.screenshotPath, options);
+            options.inSampleSize = 1;
+            while (options.outWidth / options.inSampleSize > 1024) options.inSampleSize *= 2;
+            options.inJustDecodeBounds = false;
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(result.screenshotPath, options);
+            if (bitmap != null) shotView.setImageBitmap(bitmap);
+            int imageHeight = (int) android.util.TypedValue.applyDimension(
+                    android.util.TypedValue.COMPLEX_UNIT_DIP, 240, ctx.getResources().getDisplayMetrics());
+            android.widget.LinearLayout.LayoutParams imageParams = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, imageHeight);
+            imageParams.topMargin = 8;
+            layout.addView(shotView, imageParams);
+        }
+
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                .setTitle(card.action.getTitle())
+                .setView(layout)
+                .setPositiveButton(R.string.cancel, null)
+                .show();
     }
 
     /* JADX WARN: Code duplicated, block: B:74:0x011f  */

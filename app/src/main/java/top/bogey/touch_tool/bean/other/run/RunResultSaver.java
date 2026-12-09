@@ -49,6 +49,18 @@ public class RunResultSaver {
         if (action == null) return;
         this.actionStarts.put(action.getId(), System.currentTimeMillis());
         this.recorded.put(action.getId(), Boolean.FALSE);
+        // 打「运行中」标记：编辑页角标实时跟随进度（蓝色点）
+        try {
+            this.results.put(action.getId(), new ActionRunResult(action.getId(),
+                    ActionRunResult.STATUS_RUNNING, 0, null, System.currentTimeMillis()));
+            for (OnRunResultListener listener : this.listeners) {
+                try {
+                    listener.onRunResultRecorded();
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 本轮执行中是否已经记录过结果（动作可能在 execute 内部就走了失败分支）。 */
@@ -57,19 +69,80 @@ public class RunResultSaver {
         return Boolean.TRUE.equals(this.recorded.get(action.getId()));
     }
 
-    /** 动作执行结束后记录结果，耗时从 markStart 算起。 */
+    /** 动作执行结束后记录结果，耗时从 markStart 算起；同时快照输出针脚值、失败时按开关存截图。 */
     public void record(Action action, int status, String taskId) {
         if (action == null) return;
         Long start = this.actionStarts.remove(action.getId());
         long duration = start == null ? 0L : System.currentTimeMillis() - start;
         this.recorded.put(action.getId(), Boolean.TRUE);
-        this.results.put(action.getId(), new ActionRunResult(action.getId(), status, duration, taskId, System.currentTimeMillis()));
+        ActionRunResult result = new ActionRunResult(action.getId(), status, duration, taskId, System.currentTimeMillis());
+        try {
+            // 输出针脚快照：二进制与列表数据太大不进快照；纯执行线无展示意义
+            for (top.bogey.touch_tool.bean.pin.Pin pin : action.getPins()) {
+                if (!pin.isOut() || pin.isHide()) continue;
+                top.bogey.touch_tool.bean.pin.pin_objects.PinBase value = pin.getValue();
+                if (value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_scale_able.PinImage
+                        || value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_list.PinList
+                        || value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_execute.PinExecute) continue;
+                String text = value == null ? null : value.toString();
+                if (text == null || text.isEmpty() || "null".equals(text)) continue;
+                if (text.length() > 120) text = text.substring(0, 120) + "…";
+                result.outputs.add(new String[]{pin.getTitle(), text});
+            }
+        } catch (Throwable ignored) {
+            // 快照失败不影响任务运行
+        }
+        // 失败截图：开关打开才存（设置页「失败时截图」），每任务目录只留最近 20 张
+        if (status != ActionRunResult.STATUS_SUCCESS
+                && Boolean.TRUE.equals(top.bogey.touch_tool.bean.save.setting.SettingSaver.TASK_LOG_FAIL_SCREENSHOT.get())) {
+            result.screenshotPath = saveFailureScreenshot(taskId);
+        }
+        this.results.put(action.getId(), result);
         top.bogey.touch_tool.utils.DevDiag.log("run", "action=" + action.getId() + " status=" + status + " ms=" + duration);
         for (OnRunResultListener listener : this.listeners) {
             try {
                 listener.onRunResultRecorded();
             } catch (Throwable ignored) {
             }
+        }
+    }
+
+    // 每个任务最多保留的失败截图数，防止长期运行吃满磁盘
+    private static final int MAX_FAILURE_SCREENSHOTS = 20;
+
+    /** 失败瞬间保存屏幕快照，返回文件路径（失败或服务不可用返回 null）。 */
+    private String saveFailureScreenshot(String taskId) {
+        try {
+            top.bogey.touch_tool.service.MainAccessibilityService service =
+                    top.bogey.touch_tool.MainApplication.getInstance().getService();
+            if (service == null) return null;
+            android.graphics.Bitmap bitmap = service.tryGetScreenShot();
+            if (bitmap == null) return null;
+            java.io.File dir = new java.io.File(top.bogey.touch_tool.MainApplication.getInstance().getFilesDir(),
+                    "run_screenshots" + java.io.File.separator + (taskId == null ? "unknown" : taskId));
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            java.io.File file = new java.io.File(dir, System.currentTimeMillis() + ".jpg");
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out);
+            }
+            cleanupOldScreenshots(dir);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 清理旧失败截图：按修改时间降序只保留最新 MAX_FAILURE_SCREENSHOTS 张。 */
+    private void cleanupOldScreenshots(java.io.File dir) {
+        try {
+            java.io.File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
+            if (files == null || files.length <= MAX_FAILURE_SCREENSHOTS) return;
+            java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int i = MAX_FAILURE_SCREENSHOTS; i < files.length; i++) {
+                //noinspection ResultOfMethodCallIgnored
+                files[i].delete();
+            }
+        } catch (Exception ignored) {
         }
     }
 

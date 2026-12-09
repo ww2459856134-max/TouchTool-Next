@@ -1625,6 +1625,8 @@
 
     <string name="run_result_none">该动作本次会话还没有运行记录</string>
 
+    <string name="run_result_running">正在执行…</string>
+
     <string name="run_result_stale">本次运行未执行该动作，以下为上一次的记录：</string>
 
     <string name="run_result_success">执行成功</string>

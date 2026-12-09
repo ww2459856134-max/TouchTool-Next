@@ -52,6 +52,8 @@ public final class BlueprintGestureMachine {
     CardNode pendingDeleteConfirmCard;
     PendingTapKind pendingTapKind;
     CardButtonHit pressedButton;
+    // 按在运行结果角标上的卡片（onUp 未移动时弹运行详情）
+    CardNode pressedRunBadgeCard;
     CardNode pressedCard;
     PinNode pressedPin;
     int resizeMemoStartGridH;
@@ -82,6 +84,10 @@ public final class BlueprintGestureMachine {
         void onCancelPinTapTimeout();
 
         void onCardButtonClick(CardNode card, CardButtonHit button);
+
+        // 点击运行结果角标：弹出该动作最近一次运行的详情（状态/耗时/输出值/失败截图）
+        default void onRunBadgeClick(CardNode card) {
+        }
 
         default void onCardVisualDirty(CardNode card) {
             Intrinsics.checkNotNullParameter(card, "card");
@@ -497,6 +503,12 @@ public final class BlueprintGestureMachine {
                 this.resizeMemoStartGridW = Math.max(10, showTextAction.getSize().x);
                 this.resizeMemoStartGridH = Math.max(10, showTextAction.getSize().y);
             }
+        } else if (blueprintHitResultHitTest instanceof BlueprintHitResult.RunBadge) {
+            // 点在运行结果角标上：只弹详情，不走选中/拖动
+            this.state = State.PRESS_BUTTON;
+            this.pendingTapKind = PendingTapKind.NONE;
+            this.pressedRunBadgeCard = ((BlueprintHitResult.RunBadge) blueprintHitResultHitTest).getCard();
+            this.scene.bringToFront(this.pressedRunBadgeCard);
         } else if (blueprintHitResultHitTest instanceof BlueprintHitResult.CardButton) {
             this.state = State.PRESS_BUTTON;
             this.pendingTapKind = PendingTapKind.CARD_BUTTON;
@@ -797,6 +809,13 @@ public final class BlueprintGestureMachine {
                             throw new NoWhenBranchMatchedException();
                     }
                 }
+                // 角标点击：未移动时弹运行详情（pendingTapKind=NONE，角标卡单独记录）
+                if (this.pressedRunBadgeCard != null && !this.movedPastSlop) {
+                    Callbacks badgeCallbacks = this.callbacks;
+                    if (badgeCallbacks != null) {
+                        badgeCallbacks.onRunBadgeClick(this.pressedRunBadgeCard);
+                    }
+                }
                 break;
             case 4:
                 if (!this.movedPastSlop) {
@@ -824,6 +843,7 @@ public final class BlueprintGestureMachine {
         this.pendingTapKind = PendingTapKind.NONE;
         this.pressedCard = null;
         this.pressedButton = null;
+        this.pressedRunBadgeCard = null;
         this.pressedPin = null;
         this.activeDragPin = null;
         this.hoverTargetPin = null;
@@ -858,6 +878,7 @@ public final class BlueprintGestureMachine {
         this.pendingTapKind = PendingTapKind.NONE;
         this.pressedCard = null;
         this.pressedButton = null;
+        this.pressedRunBadgeCard = null;
         this.pressedPin = null;
         this.activeDragPin = null;
         this.hoverTargetPin = null;

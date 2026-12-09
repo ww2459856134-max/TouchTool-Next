@@ -2174,6 +2174,20 @@ public final class BlueprintScene implements ActionListener, CardLayoutHelper.Ca
         }
         float f = wx - card.worldRect.left;
         float f2 = wy - card.worldRect.top;
+        // 运行结果角标命中：右上角状态点（与渲染坐标一致），点击弹详情，优先于按钮与针脚
+        if (!card.isMemo
+                && top.bogey.touch_tool.bean.save.setting.SettingSaver.BLUEPRINT_RUN_BADGE.get()
+                && top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().get(card.actionId) != null) {
+            float g = this.gridSize;
+            float dotX = card.worldRect.getWidth() - (0.9f * g);
+            float dotY = 0.9f * g;
+            float hitR = 0.42f * g * 2.6f;
+            float dx = f - dotX;
+            float dy = f2 - dotY;
+            if ((dx * dx + dy * dy) <= hitR * hitR) {
+                return new BlueprintHitResult.RunBadge(card);
+            }
+        }
         int size = card.buttons.size();
         do {
             size--;

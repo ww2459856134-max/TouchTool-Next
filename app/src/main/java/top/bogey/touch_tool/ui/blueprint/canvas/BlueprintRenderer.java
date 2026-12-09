@@ -2223,6 +2223,10 @@ public final class BlueprintRenderer {
             if (stale) {
                 color = 0xFF8C8C88;
                 text = "";
+            } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_RUNNING) {
+                // 运行中：蓝色点，实时跟随执行进度
+                color = 0xFF1565C0;
+                text = "";
             } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS) {
                 color = 0xFF2E7D32;
                 text = top.bogey.touch_tool.bean.other.run.ActionRunResult.formatDuration(result.duration);
@@ -2270,6 +2274,9 @@ public final class BlueprintRenderer {
         String text;
         if (stale) {
             color = 0xFF8C8C88;
+            text = "";
+        } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_RUNNING) {
+            color = 0xFF1565C0;
             text = "";
         } else if (result.status == top.bogey.touch_tool.bean.other.run.ActionRunResult.STATUS_SUCCESS) {
             color = 0xFF2E7D32;

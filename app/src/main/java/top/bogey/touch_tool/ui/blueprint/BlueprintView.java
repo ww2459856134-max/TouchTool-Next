@@ -811,6 +811,15 @@ public class BlueprintView extends Fragment {
     }
 
     @Override // androidx.fragment.app.Fragment
+    public void onResume() {
+        super.onResume();
+        // 运行结束回到编辑页时兜底刷新角标（实时通知可能错过）
+        if (this.canvas != null) {
+            this.canvas.refreshPinView();
+        }
+    }
+
+    @Override // androidx.fragment.app.Fragment
     public void onDestroyView() {
         this.arranging = false;
         DisplayContextScope.activeEditingTaskTarget = null;
