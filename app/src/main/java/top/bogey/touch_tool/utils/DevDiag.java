@@ -155,6 +155,17 @@ public final class DevDiag {
         if (outFile == null) return;
         String line = TIME.format(new Date()) + " [" + category + "] " + message;
         synchronized (WRITE_LOCK) {
+            try {
+                // 大小轮转：超过 2MB 滚动到 .old（覆盖上一代），防止长期挂机日志文件无限膨胀
+                if (outFile.length() > 2 * 1024 * 1024) {
+                    File old = new File(outFile.getParentFile(), outFile.getName() + ".old");
+                    if (old.exists()) //noinspection ResultOfMethodCallIgnored
+                        old.delete();
+                    //noinspection ResultOfMethodCallIgnored
+                    outFile.renameTo(old);
+                }
+            } catch (Throwable ignored) {
+            }
             try (FileWriter writer = new FileWriter(outFile, true)) {
                 writer.write(line);
                 if (!line.endsWith("\n")) writer.write("\n");

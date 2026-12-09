@@ -45,22 +45,38 @@ public class RunResultSaver {
         return value == null ? 0L : value;
     }
 
-    public void markStart(Action action) {
+    public void markStart(Action action, String taskId) {
         if (action == null) return;
         this.actionStarts.put(action.getId(), System.currentTimeMillis());
         this.recorded.put(action.getId(), Boolean.FALSE);
         // 打「运行中」标记：编辑页角标实时跟随进度（蓝色点）
         try {
             this.results.put(action.getId(), new ActionRunResult(action.getId(),
-                    ActionRunResult.STATUS_RUNNING, 0, null, System.currentTimeMillis()));
-            for (OnRunResultListener listener : this.listeners) {
-                try {
-                    listener.onRunResultRecorded();
-                } catch (Throwable ignored) {
-                }
-            }
+                    ActionRunResult.STATUS_RUNNING, 0, taskId, System.currentTimeMillis()));
+            notifyListeners();
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 兼容旧调用（无任务 id），角标 RUNNING 收尾时无法按任务过滤，仅测试用。 */
+    public void markStart(Action action) {
+        markStart(action, null);
+    }
+
+    /** 本轮运行结束（含异常/手动停止）：把该任务所有还挂在「运行中」的动作收尾为失败，避免角标永久显示蓝点。 */
+    public void finishRun(String taskId) {
+        boolean changed = false;
+        for (Map.Entry<String, ActionRunResult> entry : this.results.entrySet()) {
+            ActionRunResult result = entry.getValue();
+            if (result.status == ActionRunResult.STATUS_RUNNING
+                    && (taskId == null || result.taskId == null || taskId.equals(result.taskId))) {
+                entry.setValue(new ActionRunResult(result.actionId, ActionRunResult.STATUS_ERROR,
+                        result.duration, result.taskId, result.timestamp));
+                this.actionStarts.remove(result.actionId);
+                changed = true;
+            }
+        }
+        if (changed) notifyListeners();
     }
 
     /** 本轮执行中是否已经记录过结果（动作可能在 execute 内部就走了失败分支）。 */
@@ -99,6 +115,10 @@ public class RunResultSaver {
         }
         this.results.put(action.getId(), result);
         top.bogey.touch_tool.utils.DevDiag.log("run", "action=" + action.getId() + " status=" + status + " ms=" + duration);
+        notifyListeners();
+    }
+
+    private void notifyListeners() {
         for (OnRunResultListener listener : this.listeners) {
             try {
                 listener.onRunResultRecorded();

@@ -89,6 +89,8 @@ public class TaskRunnable implements Runnable {
             AppLog.e(e);
         } finally {
             interrupt = true;
+            // 本轮结束（含异常/手动停止）：把还挂在「运行中」的角标收尾为失败，避免永久蓝点
+            top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().finishRun(task == null ? null : task.getId());
             listeners.stream().filter(Objects::nonNull).forEach(listener -> listener.onFinish(this));
         }
     }

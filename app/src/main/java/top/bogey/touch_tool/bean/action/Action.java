@@ -255,7 +255,7 @@ public abstract class Action extends Identity implements PinListener {
         action.resetReturnValue(runnable, linkedPin);
         // 记录运行结果，蓝图卡片据此显示运行角标
         String runTaskId = runnable.getStartTask() == null ? null : runnable.getStartTask().getId();
-        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().markStart(action);
+        top.bogey.touch_tool.bean.other.run.RunResultSaver.getInstance().markStart(action, runTaskId);
         try {
             action.execute(runnable, linkedPin);
             // 执行过程中已经记过结果（比如走了未达成分支）就不要覆盖成成功

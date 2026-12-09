@@ -70,7 +70,8 @@ public class LogFloatViewAdapter extends TreeAdapter {
         task = TaskSaver.getInstance().getTask(logSave.getKey());
 
         List<TreeNode> nodeList = new ArrayList<>();
-        for (int i = 1; i < logSave.getLogCount() + 1; i++) {
+        // 环形上限内最早的 uid 开始遍历，被清理的旧日志不再生成空占位节点
+        for (int i = logSave.getFirstLogUid(); i < logSave.getLogCount() + 1; i++) {
             TreeNode node = new LazyTreeNode(logSave, i);
             nodeList.add(node);
         }

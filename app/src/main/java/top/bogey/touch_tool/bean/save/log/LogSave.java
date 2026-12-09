@@ -9,6 +9,8 @@ import top.bogey.touch_tool.utils.tree.ITreeNodeDataLoader;
 
 public class LogSave implements ITreeNodeDataLoader {
     private final static String COUNT = "count";
+    // 单任务日志环形上限：超过后自动删最旧的，防止长期挂机 MMKV 日志文件无限膨胀
+    public static final int MAX_LOGS = 2000;
 
     private final MMKV mmkv;
     private final String key;
@@ -32,6 +34,12 @@ public class LogSave implements ITreeNodeDataLoader {
         return mmkv.decodeInt(COUNT, 0);
     }
 
+    /** 当前仍存在的最早日志 uid（环形删除后旧条目已不存在，UI 遍历应从此处开始） */
+    public int getFirstLogUid() {
+        int count = getLogCount();
+        return count > MAX_LOGS ? count - MAX_LOGS + 1 : 1;
+    }
+
     public synchronized void addLog(LogInfo log, boolean autoUid) {
         if (autoUid) {
             int index = getLogCount();
@@ -39,6 +47,9 @@ public class LogSave implements ITreeNodeDataLoader {
             log.setUid(String.valueOf(index));
             mmkv.encode(log.getUid(), GsonUtil.toJson(log));
             mmkv.encode(COUNT, index);
+            // 环形上限：超出部分按 uid 从最旧开始删，防长期挂机日志无限累积吃满内存
+            int overflow = index - MAX_LOGS;
+            if (overflow > 0) mmkv.removeValueForKey(String.valueOf(overflow));
         } else {
             mmkv.encode(log.getUid(), GsonUtil.toJson(log));
         }
