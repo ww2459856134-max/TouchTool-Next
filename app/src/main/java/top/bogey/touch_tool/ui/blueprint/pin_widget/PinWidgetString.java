@@ -161,6 +161,7 @@ public class PinWidgetString extends PinWidget<PinString> {
         binding.pickButton.setVisibility(VISIBLE);
 
         // 快速插值：变量按钮对全部文本子类型可见；长按文本的选择菜单里也提供「插入变量」兜底入口
+        binding.varButton.setIconResource(R.drawable.icon_variables);
         binding.varButton.setVisibility(VISIBLE);
         binding.varButton.setOnClickListener(v -> insertVariable());
 

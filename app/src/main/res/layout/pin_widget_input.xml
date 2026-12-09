@@ -39,7 +39,7 @@
     <com.google.android.material.button.MaterialButton
         android:id="@+id/varButton"
         style="?attr/iconButtonOutlined"
-        android:icon="@drawable/icon_variables"
+        app:icon="@drawable/icon_variables"
         android:visibility="gone" />
 
     <com.google.android.material.button.MaterialButton
