@@ -1724,4 +1724,9 @@
     <string name="node_touch_action_interval">连点间隔（毫秒）</string>
 
     <string name="node_touch_action_repeat">点击次数</string>
+    <string name="setting_hid_udp_token">UDP 口令</string>
+    <string name="hid_wheel_action_strength">滚动力度(刻度/格)</string>
+    <string name="hid_wheel_action_dist_type">每格滑动距离</string>
+    <string name="hid_wheel_action_dist_px">每格距离(像素，20-500)</string>
+    <string name="hid_wheel_action_dist_pct">每格距离(屏%,1-50)</string>
 </resources>

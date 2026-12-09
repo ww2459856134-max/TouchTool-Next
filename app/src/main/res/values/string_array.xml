@@ -393,4 +393,48 @@
         <item>音乐应用</item>
     </string-array>
 
+    <string-array name="hid_relay_type">
+        <item>单击</item>
+        <item>滑动</item>
+        <item>长按</item>
+        <item>拖拽</item>
+        <item>连点</item>
+    </string-array>
+    <string-array name="hid_key_type">
+        <item>返回键</item>
+        <item>主页键</item>
+        <item>最近任务</item>
+        <item>电源键</item>
+        <item>音量+</item>
+        <item>音量-</item>
+        <item>静音</item>
+        <item>播放/暂停</item>
+        <item>下一曲</item>
+        <item>上一曲</item>
+        <item>回车</item>
+        <item>ESC</item>
+        <item>Tab</item>
+    </string-array>
+    <string-array name="hid_wheel_type">
+        <item>上滚</item>
+        <item>下滚</item>
+        <item>右滚</item>
+        <item>左滚</item>
+    </string-array>
+    <string-array name="hid_wheel_mode">
+        <item>自动校准（推荐）</item>
+        <item>强制 HID 原生</item>
+        <item>强制 触摸滑动</item>
+    </string-array>
+    <string-array name="hid_wheel_pos">
+        <item>屏幕中心</item>
+        <item>屏幕上 1/3</item>
+        <item>屏幕下 1/3</item>
+        <item>自定义坐标</item>
+    </string-array>
+    <string-array name="hid_wheel_dist_type">
+        <item>跟随固件设置</item>
+        <item>固定像素</item>
+        <item>屏幕百分比</item>
+    </string-array>
 </resources>

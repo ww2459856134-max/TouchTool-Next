@@ -44,6 +44,15 @@ public class SettingSaver {
     /// 是否已显示服务开启提示
     public final static SettingSave<Boolean> SHOW_APP_SERVICE_ENABLE_TIPS = new SettingSave<>("SHOW_APP_SERVICE_ENABLE_TIPS", false);
     /// 隐藏应用后台
+    // ESP32 HID 设备（硬件注入通道，全局配置）
+    public final static SettingSave<String> HID_DEVICE_IP = new SettingSave<>("HID_DEVICE_IP", "");
+    public final static SettingSave<Integer> HID_DEVICE_PORT = new SettingSave<>("HID_DEVICE_PORT", 21115);
+    // 蓝牙直连模式：指令优先走 BLE GATT（固件 v1.2.3+），不依赖 WiFi
+    public final static SettingSave<Boolean> HID_USE_BLE = new SettingSave<>("HID_USE_BLE", false);
+    public final static SettingSave<String> HID_BLE_MAC = new SettingSave<>("HID_BLE_MAC", "");
+    // UDP 通道口令（固件 v1.5.17+ 校验，防同 WiFi 伪造指令）
+    public final static SettingSave<String> HID_UDP_TOKEN = new SettingSave<>("HID_UDP_TOKEN", "");
+
     public final static AppHideActivityBackground APP_HIDE_ACTIVITY_BACKGROUND = new AppHideActivityBackground("APP_HIDE_ACTIVITY_BACKGROUND", false);
     /// 前台保活服务
     public final static AppKeepAliveService APP_KEEP_ALIVE_SERVICE = new AppKeepAliveService("APP_KEEP_ALIVE_SERVICE", false);

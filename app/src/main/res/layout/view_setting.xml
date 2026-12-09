@@ -149,6 +149,80 @@
                 android:orientation="vertical">
 
                 <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Space
+                        android:layout_width="?attr/minTouchTargetSize"
+                        android:layout_height="wrap_content" />
+
+                    <com.google.android.material.textview.MaterialTextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_margin="?attr/defaultPadding"
+                        android:text="@string/setting_hid_device"
+                        android:textSize="12sp" />
+
+                </LinearLayout>
+
+                <top.bogey.touch_tool.ui.setting.widget.SettingWidgetNormal
+                    android:id="@+id/hidDevice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="?attr/defaultOffset"
+                    android:layout_marginTop="?attr/defaultOffset"
+                    app:rowCorner="top"
+                    app:description="@string/setting_hid_device_desc"
+                    app:icon="@drawable/icon_bluetooth"
+                    app:title="@string/setting_hid_device" />
+
+                <top.bogey.touch_tool.ui.setting.widget.SettingWidgetNormal
+                    android:id="@+id/hidUdpToken"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="?attr/defaultOffset"
+                    android:layout_marginTop="?attr/defaultOffset"
+                    app:rowCorner="middle"
+                    app:description="@string/setting_hid_udp_token"
+                    app:icon="@drawable/icon_edit"
+                    app:title="@string/setting_hid_udp_token" />
+
+                <top.bogey.touch_tool.ui.setting.widget.SettingWidgetSwitch
+                    android:id="@+id/hidBleMode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="?attr/defaultOffset"
+                    android:layout_marginTop="?attr/defaultOffset"
+                    app:rowCorner="middle"
+                    app:description="@string/setting_hid_ble_mode_desc"
+                    app:icon="@drawable/icon_bluetooth"
+                    app:title="@string/setting_hid_ble_mode" />
+
+                <top.bogey.touch_tool.ui.setting.widget.SettingWidgetNormal
+                    android:id="@+id/hidBleDevice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="?attr/defaultOffset"
+                    android:layout_marginTop="?attr/defaultOffset"
+                    app:rowCorner="bottom"
+                    app:description="@string/setting_hid_ble_device_desc"
+                    app:icon="@drawable/icon_settings"
+                    app:title="@string/setting_hid_ble_device" />
+
+            </LinearLayout>
+
+            <Space
+                android:layout_width="match_parent"
+                android:layout_height="?attr/defaultPadding" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content">
 

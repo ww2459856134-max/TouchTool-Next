@@ -44,6 +44,11 @@ public class ActionMap {
             case NORMAL -> list.addAll(Arrays.asList(
                     ActionType.DELAY,
 
+                    ActionType.HID_RELAY,
+                    ActionType.HID_KEY,
+                    ActionType.HID_WHEEL,
+                    ActionType.HID_INPUT_TEXT,
+
                     ActionType.LOG,
                     ActionType.STICK,
                     ActionType.CLOSE_STICK,

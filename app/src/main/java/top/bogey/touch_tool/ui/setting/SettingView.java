@@ -139,7 +139,12 @@ public class SettingView extends Fragment {
     public void onViewCreated(@androidx.annotation.NonNull View view, @androidx.annotation.Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         // 菜单随 viewLifecycle 注册：视图缓存复用后每次视图重建仍需重新挂（旧 owner 已自动注销）
-        if (binding != null) binding.toolBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
+        if (binding != null) {
+            binding.toolBar.addMenuProvider(menuProvider, getViewLifecycleOwner());
+            // 复用缓存的设置页视图时，刷新 ESP32 HID 设备的在线状态显示
+            refreshHidDevice();
+            refreshHidBle();
+        }
     }
 
     @SuppressLint("SetTextI18n")
@@ -468,6 +473,56 @@ public class SettingView extends Fragment {
         // 点击版本号查看应用内日志
         binding.versionText.setOnClickListener(v -> showLogDialog());
 
+        // ---------------- ESP32 HID 设备（硬件注入通道） ----------------
+        binding.hidDevice.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.setting_hid_device)
+                .setItems(new CharSequence[]{
+                        getString(R.string.setting_hid_manual),
+                        getString(R.string.setting_hid_discover),
+                        getString(R.string.setting_hid_test),
+                        getString(R.string.setting_hid_check)}, (dialog, which) -> {
+                    if (which == 0) {
+                        editHidDevice();
+                    } else if (which == 1) {
+                        discoverHidDevice();
+                    } else if (which == 2) {
+                        testHidDevice();
+                    } else {
+                        refreshHidDevice();
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show());
+        refreshHidDevice();
+
+        // UDP 口令（固件 v1.5.17+ 校验，防同 WiFi 下他人伪造点击）
+        binding.hidUdpToken.setOnClickListener(v -> AppUtil.showEditDialog(requireContext(),
+                R.string.setting_hid_udp_token, SettingSaver.HID_UDP_TOKEN.get(), result ->
+                SettingSaver.HID_UDP_TOKEN.set(result == null ? "" : result.trim())));
+
+        // 蓝牙直连开关：打开时请求 BLUETOOTH_CONNECT 权限（Android 12+）
+        binding.hidBleMode.setOnSwitchClickListener(v -> {
+            if (binding.hidBleMode.isChecked()) {
+                binding.hidBleMode.setChecked(false);
+                ensureBlePermission(granted -> {
+                    if (granted) {
+                        SettingSaver.HID_USE_BLE.set(true);
+                        binding.hidBleMode.setChecked(true);
+                        Toast.makeText(requireContext(), "蓝牙直连已开启，HID 指令将优先走蓝牙发送", Toast.LENGTH_SHORT).show();
+                    }
+                    refreshHidBle();
+                });
+            } else {
+                SettingSaver.HID_USE_BLE.set(false);
+                top.bogey.touch_tool.utils.BleHidClient.disconnect();
+                refreshHidBle();
+            }
+        });
+        binding.hidBleMode.setChecked(SettingSaver.HID_USE_BLE.get());
+
+        binding.hidBleDevice.setOnClickListener(v -> pickBleDevice());
+        refreshHidBle();
+
         cachedRoot = binding.getRoot();
         return cachedRoot;
     }
@@ -620,5 +675,194 @@ public class SettingView extends Fragment {
     private void refreshIgnoreBattery() {
         boolean ignored = AppUtil.isIgnoredBattery(requireContext());
         binding.ignoreBatterySetting.setDescription(getString(ignored ? R.string.app_setting_ignore_battery_on : R.string.app_setting_ignore_battery_off));
+    }
+
+    // ---------------- ESP32 HID 设备（硬件注入通道） ----------------
+
+    private java.util.function.Consumer<Boolean> blePermCallback;
+    // 蓝牙权限请求器：字段初始化时注册（Fragment 支持构造期注册）
+    private final androidx.activity.result.ActivityResultLauncher<String> blePermissionLauncher =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(), granted -> {
+                java.util.function.Consumer<Boolean> cb = blePermCallback;
+                blePermCallback = null;
+                if (cb != null) cb.accept(granted);
+            });
+
+    private void runOnUi(Runnable r) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            if (isAdded()) r.run();
+        });
+    }
+
+    /** 确保 BLUETOOTH_CONNECT 权限（Android 12+），低版本直接回调 true */
+    private void ensureBlePermission(java.util.function.Consumer<Boolean> callback) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            callback.accept(true);
+            return;
+        }
+        if (requireContext().checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) {
+            callback.accept(true);
+            return;
+        }
+        blePermCallback = callback;
+        blePermissionLauncher.launch(android.Manifest.permission.BLUETOOTH_CONNECT);
+    }
+
+    @SuppressLint("SetTextI18n")
+    private void refreshHidDevice() {
+        String ip = SettingSaver.HID_DEVICE_IP.get();
+        int port = SettingSaver.HID_DEVICE_PORT.get();
+        if (ip == null || ip.isEmpty()) {
+            binding.hidDevice.setDescription(getString(R.string.setting_hid_device_desc));
+            return;
+        }
+        binding.hidDevice.setDescription(ip + ":" + port + "  ● 检测中…");
+        // 异步探活（走 TCP，UDP 探活不可靠），结果回填状态点、延迟与固件版本
+        new Thread(() -> {
+            long start = System.currentTimeMillis();
+            String ping = top.bogey.touch_tool.utils.HidClient.httpPing(ip, 80, 1500);
+            if (ping == null) top.bogey.touch_tool.utils.HidClient.markOffline();
+            else top.bogey.touch_tool.utils.HidClient.markOnline();
+            long cost = System.currentTimeMillis() - start;
+            String desc;
+            if (ping == null) {
+                desc = ip + ":" + port + "  ● 不可达";
+            } else {
+                // 新固件返回 "pong 1.1.0"，老固件只能退回根页面判断
+                String version = ping.startsWith("pong") ? ping.substring(Math.min(4, ping.length())).trim() : "";
+                desc = ip + ":" + port + "  ● 在线 " + cost + "ms" + (version.isEmpty() ? "" : "  v" + version);
+            }
+            String finalDesc = desc;
+            runOnUi(() -> {
+                if (isAdded() && binding != null) binding.hidDevice.setDescription(finalDesc);
+            });
+        }, "hid-status").start();
+    }
+
+    // 手动输入 IP 与端口
+    private void editHidDevice() {
+        String currentIp = SettingSaver.HID_DEVICE_IP.get();
+        AppUtil.showEditDialog(requireContext(), R.string.setting_hid_manual, currentIp, result -> {
+            String ip = result == null ? "" : result.trim();
+            SettingSaver.HID_DEVICE_IP.set(ip);
+            int currentPort = SettingSaver.HID_DEVICE_PORT.get();
+            AppUtil.showEditDialog(requireContext(), R.string.hid_relay_port, String.valueOf(currentPort), portResult -> {
+                try {
+                    int port = Integer.parseInt(portResult == null ? "" : portResult.trim());
+                    SettingSaver.HID_DEVICE_PORT.set(Math.max(1, Math.min(65535, port)));
+                } catch (NumberFormatException ignored) {
+                }
+                refreshHidDevice();
+            });
+            refreshHidDevice();
+        });
+    }
+
+    // 自动发现：扫描局域网找 ESP32 配置页
+    private void discoverHidDevice() {
+        android.app.ProgressDialog progress = new android.app.ProgressDialog(requireContext());
+        progress.setMessage(getString(R.string.setting_hid_discover) + "（约3秒）…");
+        progress.setCancelable(false);
+        progress.show();
+        new Thread(() -> {
+            List<String> found = top.bogey.touch_tool.utils.HidClient.discoverDevices();
+            runOnUi(() -> {
+                progress.dismiss();
+                if (found.isEmpty()) {
+                    Toast.makeText(requireContext(), "未发现 ESP32 设备，请确认手机与设备连同一个WiFi", Toast.LENGTH_LONG).show();
+                    return;
+                }
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.setting_hid_discover)
+                        .setItems(found.toArray(new CharSequence[0]), (dialog, which) -> {
+                            SettingSaver.HID_DEVICE_IP.set(found.get(which));
+                            refreshHidDevice();
+                            Toast.makeText(requireContext(), "已选择 " + found.get(which), Toast.LENGTH_SHORT).show();
+                        })
+                        .setNegativeButton(R.string.cancel, null)
+                        .show();
+            });
+        }, "hid-discover").start();
+    }
+
+    // 测试连接：访问设备配置页，顺带取固件信息
+    private void testHidDevice() {
+        String ip = SettingSaver.HID_DEVICE_IP.get();
+        if (ip == null || ip.isEmpty()) {
+            Toast.makeText(requireContext(), "请先配置设备IP", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(requireContext(), "正在测试 " + ip + " …", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String body = top.bogey.touch_tool.utils.HidClient.httpGet(ip, 80, 3000);
+            runOnUi(() -> {
+                if (!isAdded()) return;
+                if (body == null) {
+                    Toast.makeText(requireContext(), "连接失败：设备不可达（检查IP与WiFi）", Toast.LENGTH_LONG).show();
+                } else {
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle("连接成功 " + ip + ":" + SettingSaver.HID_DEVICE_PORT.get())
+                            .setMessage(body)
+                            .setPositiveButton(R.string.enter, null)
+                            .show();
+                }
+            });
+        }, "hid-test").start();
+    }
+
+    private void refreshHidBle() {
+        String mac = SettingSaver.HID_BLE_MAC.get();
+        if (mac == null || mac.trim().isEmpty()) {
+            binding.hidBleDevice.setDescription(getString(R.string.setting_hid_ble_device_desc));
+        } else {
+            binding.hidBleDevice.setDescription(mac + (SettingSaver.HID_USE_BLE.get() ? "  ● 蓝牙直连中" : "  ○ 已选择"));
+        }
+    }
+
+    // 从已配对蓝牙设备中选择 ESP32 HID 设备（需先在系统蓝牙里完成配对）
+    private void pickBleDevice() {
+        ensureBlePermission(granted -> {
+            if (!granted || !isAdded()) return;
+            android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager)
+                    requireContext().getSystemService(Context.BLUETOOTH_SERVICE);
+            if (bm == null || bm.getAdapter() == null) {
+                Toast.makeText(requireContext(), "蓝牙不可用", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            java.util.Set<android.bluetooth.BluetoothDevice> bonded;
+            try {
+                bonded = bm.getAdapter().getBondedDevices();
+            } catch (SecurityException e) {
+                return;
+            }
+            if (bonded == null || bonded.isEmpty()) {
+                Toast.makeText(requireContext(), "没有已配对设备，请先在系统蓝牙里配对", Toast.LENGTH_LONG).show();
+                return;
+            }
+            List<android.bluetooth.BluetoothDevice> list = new ArrayList<>(bonded);
+            CharSequence[] names = new CharSequence[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                android.bluetooth.BluetoothDevice d = list.get(i);
+                String name;
+                try {
+                    name = d.getName();
+                } catch (SecurityException e) {
+                    name = null;
+                }
+                names[i] = (name == null || name.isEmpty() ? "未命名设备" : name) + "  (" + d.getAddress() + ")";
+            }
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.setting_hid_ble_device)
+                    .setItems(names, (dialog, which) -> {
+                        SettingSaver.HID_BLE_MAC.set(list.get(which).getAddress());
+                        refreshHidBle();
+                    })
+                    .setNeutralButton(getString(R.string.setting_hid_ble_device) + " - 清除", (dialog, which) -> {
+                        SettingSaver.HID_BLE_MAC.set("");
+                        refreshHidBle();
+                    })
+                    .setNegativeButton(R.string.cancel, null)
+                    .show();
+        });
     }
 }

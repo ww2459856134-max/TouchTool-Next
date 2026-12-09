@@ -40,6 +40,13 @@ public enum ActionType {
     // 通用任务
     DELAY,
     LOG,
+
+    // ESP32 HID 硬件注入（需在设置页配置设备）
+    HID_RELAY,
+    HID_KEY,
+    HID_WHEEL,
+    HID_INPUT_TEXT,
+
     STICK,
     CLOSE_STICK,
     CLOSE_ALL_STICK,
