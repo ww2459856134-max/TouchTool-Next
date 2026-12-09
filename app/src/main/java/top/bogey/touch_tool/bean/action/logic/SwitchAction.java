@@ -44,7 +44,16 @@ public class SwitchAction extends Action implements DynamicPinsAction {
         PinObject flag = getPinValue(runnable, flagPin);
         Pin nextPin = defaultPin;
         for (Pin dynamicPin : getDynamicPins()) {
-            if (Objects.equals(dynamicPin.getValue(PinStringExecute.class).getValue(), flag.toString())) {
+            // 分支值支持 {变量} 插值：与 flag 同一取值方式，动态生成的分支值也能正确匹配
+            String branchValue = dynamicPin.getValue(PinStringExecute.class).getValue();
+            if (branchValue != null && branchValue.contains("{")) {
+                try {
+                    branchValue = top.bogey.touch_tool.utils.VariableInterpolation.interpolate(runnable.getTask(), branchValue);
+                } catch (Exception ignored) {
+                    // 插值失败保持原值继续匹配
+                }
+            }
+            if (Objects.equals(branchValue, flag.toString())) {
                 nextPin = dynamicPin;
                 break;
             }

@@ -317,7 +317,28 @@ public abstract class Action extends Identity implements PinListener {
                 }
             }
         }
-        return returnValue(pin.getValue());
+        // 变量插值：未连线文本针脚中的 {变量名} 在运行时替换为变量值；写进拷贝，不污染针脚原配置。
+        // 未匹配到变量的占位符原样保留（方便发现拼写错误），任何异常都不影响任务继续执行
+        T value = returnValue(pin.getValue());
+        PinObject live = pin.getValue();
+        if (live instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString
+                && live.toString() != null && live.toString().contains("{")) {
+            try {
+                String original = live.toString();
+                String replaced = top.bogey.touch_tool.utils.VariableInterpolation.interpolate(
+                        runnable.getTask(), original);
+                if (value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString copyString) {
+                    copyString.setValue(replaced);
+                } else if (!replaced.equals(original)) {
+                    @SuppressWarnings("unchecked")
+                    T newValue = (T) new top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString(replaced);
+                    value = newValue;
+                }
+            } catch (Throwable ignored) {
+                // 插值失败保持针脚原值
+            }
+        }
+        return value;
     }
 
     // 控件、列表和集合类型返回引用，其他类型返回拷贝
