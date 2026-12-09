@@ -48,6 +48,7 @@ import top.bogey.touch_tool.ui.blueprint.card.ActionCard;
 import top.bogey.touch_tool.ui.blueprint.picker.NodePickerPreview;
 import top.bogey.touch_tool.ui.blueprint.pin.PinView;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_action.SelectActionByAllActionDialog;
+import top.bogey.touch_tool.ui.blueprint.selecter.SelectVariableDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_action.SelectActionByCustomActionDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_edit_text.SelectEditTextDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_icon.SelectIconDialog;
@@ -324,7 +325,20 @@ public class PinWidgetString extends PinWidget<PinString> {
                         pinView.getPin().notifyValueUpdated(card.getTask());
                     }
                 });
-                binding.pickButton.setVisibility(GONE);
+                // 快速插值：点变量按钮弹出变量列表（带当前值预览），点选后把 {变量名} 插入到光标处
+                binding.varButton.setVisibility(VISIBLE);
+                binding.varButton.setOnClickListener(v -> new SelectVariableDialog(getContext(), card.getTask(), name -> {
+                    if (name == null || name.isEmpty()) return;
+                    String old = pinBase.getValue() == null ? "" : pinBase.getValue();
+                    int start = binding.editText.getSelectionEnd();
+                    if (start < 0 || start > old.length()) start = old.length();
+                    String insert = "{" + name + "}";
+                    String newText = old.substring(0, start) + insert + old.substring(start);
+                    pinBase.setValue(newText);
+                    pinView.getPin().notifyValueUpdated(card.getTask());
+                    binding.editText.setText(newText);
+                    binding.editText.setSelection(start + insert.length());
+                }).show());
             }
         }
     }
