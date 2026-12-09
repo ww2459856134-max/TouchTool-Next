@@ -82,6 +82,10 @@ public class GetOcrTextAction extends ExecuteOrCalculateAction implements SyncAc
         PinList textArray = textArrayPin.getValue(PinList.class);
         PinList areaArray = areaArrayPin.getValue(PinList.class);
         PinList confArray = confPin.getValue(PinList.class);
+        // 卡片在循环中被反复执行：先清空输出列表再填充，防止旧结果累积
+        textArray.clear();
+        areaArray.clear();
+        confArray.clear();
 
         StringBuilder builder = new StringBuilder();
         for (ModelResult result : results) {

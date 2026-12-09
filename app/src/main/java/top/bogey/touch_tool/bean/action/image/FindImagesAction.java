@@ -64,6 +64,9 @@ public class FindImagesAction extends FindExecuteAction {
         PinBoolean canny = getPinValue(runnable, cannyPin);
 
         List<MatchResult> rectList = DisplayUtil.matchAllTemplate(bitmap, template.getImage(), null, similarity.intValue(), scale.getIndex(), canny.getValue());
+        // 重试轮询会反复调 find：先清空输出列表再填充，防止旧结果累积、触摸时重复点同一位置
+        areasPin.getValue(PinList.class).clear();
+        similaritiesPin.getValue(PinList.class).clear();
         if (rectList != null && !rectList.isEmpty()) {
             rectList.forEach(result -> {
                 areasPin.getValue(PinList.class).add(new PinArea(result.area));
