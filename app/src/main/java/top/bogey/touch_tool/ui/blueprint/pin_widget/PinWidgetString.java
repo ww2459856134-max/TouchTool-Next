@@ -19,6 +19,8 @@ import android.view.MenuItem;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Toast;
 
+import com.google.android.material.textfield.TextInputEditText;
+
 import androidx.annotation.NonNull;
 
 import java.util.Objects;
@@ -92,7 +94,19 @@ public class PinWidgetString extends PinWidget<PinString> {
         public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
             if (item.getItemId() == R.id.fullScreen) {
                 mode.finish();
-                new SelectEditTextDialog(getContext(), binding.editText, binding.editText::setText).show();
+                SelectEditTextDialog dialog = new SelectEditTextDialog(getContext(), binding.editText, binding.editText::setText);
+                dialog.setVariablePicker(() -> new SelectVariableDialog(getContext(), card.getTask(), name -> {
+                    if (name == null || name.isEmpty()) return;
+                    TextInputEditText editor = dialog.getEditText();
+                    String old = editor.getText() == null ? "" : editor.getText().toString();
+                    int start = editor.getSelectionEnd();
+                    if (start < 0 || start > old.length()) start = old.length();
+                    String insert = "{" + name + "}";
+                    String newText = old.substring(0, start) + insert + old.substring(start);
+                    editor.setText(newText);
+                    editor.setSelection(start + insert.length());
+                }).show());
+                dialog.show();
                 return true;
             }
             if (item.getItemId() == R.id.insertVariable) {
@@ -160,7 +174,11 @@ public class PinWidgetString extends PinWidget<PinString> {
         binding.editText.setEnabled(false);
         binding.pickButton.setVisibility(VISIBLE);
 
-        // 快速插值：变量按钮对全部文本子类型可见；文字"{x}"保证任何主题下都有非零尺寸；长按菜单另有「插入变量」兜底
+        // 快速插值（重做版）：入口内嵌进文本框起始图标，与输入框同容器渲染，不依赖外部按钮
+        binding.editBox.setStartIconDrawable(R.drawable.icon_variables);
+        binding.editBox.setStartIconVisible(true);
+        binding.editBox.setStartIconOnClickListener(v -> insertVariable());
+        // 外部 {x} 文字按钮与长按菜单作为备用通道保留
         binding.varButton.setText("{x}");
         binding.varButton.setIconResource(R.drawable.icon_variables);
         binding.varButton.setVisibility(VISIBLE);

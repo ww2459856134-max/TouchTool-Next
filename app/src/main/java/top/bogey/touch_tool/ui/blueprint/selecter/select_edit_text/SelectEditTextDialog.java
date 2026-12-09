@@ -23,10 +23,18 @@ import top.bogey.touch_tool.utils.listener.TextChangedListener;
 
 public class SelectEditTextDialog extends BottomSheetDialog {
 
+    private DialogFullScreenEditBinding binding;
+    private Runnable variablePicker;
+
     public SelectEditTextDialog(@NonNull Context context, TextInputEditText from, StringResultCallback callback) {
         super(context);
-        DialogFullScreenEditBinding binding = DialogFullScreenEditBinding.inflate(LayoutInflater.from(context));
+        binding = DialogFullScreenEditBinding.inflate(LayoutInflater.from(context));
         setContentView(binding.getRoot());
+
+        binding.varInsertButton.setVisibility(View.GONE);
+        binding.varInsertButton.setOnClickListener(v -> {
+            if (variablePicker != null) variablePicker.run();
+        });
 
         binding.editText.setText(from.getText());
         binding.editText.setEnabled(from.isEnabled());
@@ -63,5 +71,15 @@ public class SelectEditTextDialog extends BottomSheetDialog {
             DisplayUtil.setViewHeight(binding.getRoot(), (int) (height * 0.8f));
             behavior.setMaxWidth(width);
         }
+    }
+
+    // 设置变量选择器后，对话框顶部会出现 {x} 插入按钮
+    public void setVariablePicker(Runnable picker) {
+        this.variablePicker = picker;
+        binding.varInsertButton.setVisibility(picker == null ? View.GONE : View.VISIBLE);
+    }
+
+    public TextInputEditText getEditText() {
+        return binding.editText;
     }
 }
