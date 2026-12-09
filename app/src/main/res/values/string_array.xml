@@ -437,4 +437,19 @@
         <item>固定像素</item>
         <item>屏幕百分比</item>
     </string-array>
+    <string-array name="touch_pos_type">
+        <item>中心</item>
+        <item>左上</item>
+        <item>上中</item>
+        <item>右上</item>
+        <item>左中</item>
+        <item>右中</item>
+        <item>左下</item>
+        <item>下中</item>
+        <item>右下</item>
+    </string-array>
+    <string-array name="touch_image_channel">
+        <item>无障碍</item>
+        <item>HID 触摸(ESP32)</item>
+    </string-array>
 </resources>

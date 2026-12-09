@@ -278,6 +278,21 @@ public abstract class Action extends Identity implements PinListener {
 
     public abstract void calculate(TaskRunnable runnable, Pin pin);
 
+    // 未达成标记（HID 通道失败回退、条件不满足等场景），transient 不入存档
+    private transient boolean unachieved = false;
+
+    public void markUnachieved() {
+        unachieved = true;
+    }
+
+    public boolean isUnachieved() {
+        return unachieved;
+    }
+
+    public void resetUnachieved() {
+        unachieved = false;
+    }
+
     public void resetReturnValue(TaskRunnable runnable, Pin pin) {
 
     }
