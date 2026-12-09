@@ -40,15 +40,18 @@ public class FindOcrTextAction extends FindExecuteAction implements SyncAction {
     private final transient Pin resultAreaPin = new Pin(new PinArea(), R.string.pin_area, true);
     private final transient Pin resultTextPin = new Pin(new PinString(), R.string.pin_string, true);
     private final transient Pin resultConfidencePin = new Pin(new PinInteger(), R.string.find_ocr_text_action_result_confidence, true);
+    // 失败原因：图片为空 / 模型缺失 / 未识别到文字 / 未匹配到目标文字
+    // 新针脚追加在末尾，旧任务按位置同步不受影响
+    private final transient Pin errorPin = new Pin(new PinString(), R.string.cloud_ocr_error, true);
 
     public FindOcrTextAction() {
         super(ActionType.FIND_OCR_TEXT);
-        addPins(sourcePin, textPin, similarPin, typePin, resultAreaPin, resultTextPin, resultConfidencePin);
+        addPins(sourcePin, textPin, similarPin, typePin, resultAreaPin, resultTextPin, resultConfidencePin, errorPin);
     }
 
     public FindOcrTextAction(JsonObject jsonObject) {
         super(jsonObject);
-        reAddPins(sourcePin, textPin, similarPin, typePin, resultAreaPin, resultTextPin, resultConfidencePin);
+        reAddPins(sourcePin, textPin, similarPin, typePin, resultAreaPin, resultTextPin, resultConfidencePin, errorPin);
     }
 
     @Override
@@ -59,19 +62,32 @@ public class FindOcrTextAction extends FindExecuteAction implements SyncAction {
         PinNumber<?> similar = getPinValue(runnable, similarPin);
         PinSingleSelect type = getPinValue(runnable, typePin);
 
+        errorPin.setValue(new PinString(""));
         String value = text.toString();
-        if (value.isEmpty()) return false;
+        if (value.isEmpty()) {
+            errorPin.setValue(new PinString("目标文字为空"));
+            return false;
+        }
 
         Bitmap bitmap = source.getImage();
-        if (bitmap == null) return false;
+        if (bitmap == null) {
+            errorPin.setValue(new PinString("图片为空"));
+            return false;
+        }
 
         List<LiteRTModel> models = ModelSaver.getInstance().getModelList(LiteRTModel.ModelType.OCR);
-        if (models.size() <= type.getIndex()) return false;
+        if (models.size() <= type.getIndex()) {
+            errorPin.setValue(new PinString("未找到可用的OCR模型"));
+            return false;
+        }
 
         MainAccessibilityService service = MainApplication.getInstance().getService();
         LiteRTModel model = models.get(type.getIndex());
         List<ModelResult> results = model.execute(service, bitmap, similar.floatValue() / 100f);
-        if (results.isEmpty()) return false;
+        if (results.isEmpty()) {
+            errorPin.setValue(new PinString("画面中未识别到文字"));
+            return false;
+        }
 
         for (ModelResult result : results) {
             if (result.getValue() * 100 < similar.intValue()) continue;
@@ -85,6 +101,7 @@ public class FindOcrTextAction extends FindExecuteAction implements SyncAction {
             }
         }
 
+        errorPin.setValue(new PinString("识别到了文字，但没有匹配到目标文字"));
         return false;
     }
 

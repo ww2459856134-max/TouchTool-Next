@@ -38,15 +38,17 @@ public class GetOcrTextAction extends ExecuteOrCalculateAction implements SyncAc
     private final transient Pin textArrayPin = new Pin(new PinList(new PinString()), true);
     private final transient Pin areaArrayPin = new Pin(new PinList(new PinArea()), true);
     private final transient Pin confPin = new Pin(new PinList(new PinInteger()), R.string.get_ocr_text_action_similar, true);
+    // 失败原因：图片为空 / 模型缺失 / 未识别到文字。新针脚追加在末尾，旧任务按位置同步不受影响
+    private final transient Pin errorPin = new Pin(new PinString(), R.string.cloud_ocr_error, true);
 
     public GetOcrTextAction() {
         super(ActionType.GET_OCR_TEXT);
-        addPins(sourcePin, similarPin, typePin, textPin, textArrayPin, areaArrayPin, confPin);
+        addPins(sourcePin, similarPin, typePin, textPin, textArrayPin, areaArrayPin, confPin, errorPin);
     }
 
     public GetOcrTextAction(JsonObject jsonObject) {
         super(jsonObject);
-        reAddPins(sourcePin, similarPin, typePin, textPin, textArrayPin, areaArrayPin, confPin);
+        reAddPins(sourcePin, similarPin, typePin, textPin, textArrayPin, areaArrayPin, confPin, errorPin);
     }
 
     @Override
@@ -56,16 +58,26 @@ public class GetOcrTextAction extends ExecuteOrCalculateAction implements SyncAc
         PinNumber<?> similar = getPinValue(runnable, similarPin);
         PinSingleSelect type = getPinValue(runnable, typePin);
 
+        errorPin.setValue(new PinString(""));
         Bitmap bitmap = source.getImage();
-        if (bitmap == null) return;
+        if (bitmap == null) {
+            errorPin.setValue(new PinString("图片为空"));
+            return;
+        }
 
         List<LiteRTModel> models = ModelSaver.getInstance().getModelList(LiteRTModel.ModelType.OCR);
-        if (models.size() <= type.getIndex()) return;
+        if (models.size() <= type.getIndex()) {
+            errorPin.setValue(new PinString("未找到可用的OCR模型"));
+            return;
+        }
 
         MainAccessibilityService service = MainApplication.getInstance().getService();
         LiteRTModel model = models.get(type.getIndex());
         List<ModelResult> results = model.execute(service, bitmap, similar.floatValue() / 100f);
-        if (results.isEmpty()) return;
+        if (results.isEmpty()) {
+            errorPin.setValue(new PinString("画面中未识别到文字"));
+            return;
+        }
 
         PinList textArray = textArrayPin.getValue(PinList.class);
         PinList areaArray = areaArrayPin.getValue(PinList.class);

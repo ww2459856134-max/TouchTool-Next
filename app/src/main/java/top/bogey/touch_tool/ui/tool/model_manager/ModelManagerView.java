@@ -31,6 +31,12 @@ public class ModelManagerView extends Fragment {
         binding.models.setAdapter(adapter);
         adapter.refresh();
 
+        // OCR 模型列表为空时自动导入 APK 内置的 PP-OCRv5 中文模型（含旧版内置模型自动升级）
+        ThreadUtil.execute(() -> {
+            boolean imported = ModelSaver.getInstance().ensureBuiltinModel(activity);
+            if (imported) binding.addButton.post(adapter::refresh);
+        });
+
         binding.addButton.setOnClickListener(v -> activity.launcherOpenDocument((code, intent) -> {
             if (code == Activity.RESULT_OK) {
                 Toast.makeText(activity, R.string.model_manager_importing, Toast.LENGTH_SHORT).show();
