@@ -173,6 +173,8 @@ public class AreaPicker extends FullScreenPicker<Rect> {
         if (action == MotionEvent.ACTION_UP) {
             if (mode == MODE_NONE) {
                 if (area.isEmpty()) {
+                    // screenInfo 在显示后延迟初始化，未就绪时跳过控件拾取
+                    if (screenInfo == null) return true;
                     for (int i = screenInfo.getRootNodes().size() - 1; i >= 0; i--) {
                         NodeInfo nodeInfo = screenInfo.getRootNodes().get(i);
                         NodeInfo child = nodeInfo.findUsableChild((int) x, (int) y);
@@ -255,8 +257,11 @@ public class AreaPicker extends FullScreenPicker<Rect> {
             }
         }
 
-        Bitmap screenShot = screenInfo.getScreenShot();
-        if (screenShot != null) canvas.drawBitmap(screenShot, 0, 0, bitmapPaint);
+        // screenInfo 在显示后延迟 300ms 初始化，首帧绘制可能未就绪，判空防崩溃
+        if (screenInfo != null) {
+            Bitmap screenShot = screenInfo.getScreenShot();
+            if (screenShot != null) canvas.drawBitmap(screenShot, 0, 0, bitmapPaint);
+        }
 
         canvas.saveLayer(0, 0, getWidth(), getHeight(), bitmapPaint);
         super.dispatchDraw(canvas);

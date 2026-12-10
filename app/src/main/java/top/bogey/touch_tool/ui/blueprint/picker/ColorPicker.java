@@ -196,6 +196,7 @@ public class ColorPicker extends FullScreenPicker<PinColor.ColorInfo> {
             canvas.scale(scale, scale);
         }
 
+        if (screenInfo == null) { super.dispatchDraw(canvas); return; }
         Bitmap screenShot = screenInfo.getScreenShot();
         if (screenShot != null) canvas.drawBitmap(screenShot, 0, 0, bitmapPaint);
 

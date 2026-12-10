@@ -248,6 +248,7 @@ public class ImagePicker extends FullScreenPicker<Bitmap> {
             }
         }
 
+        if (screenInfo == null) { super.dispatchDraw(canvas); return; }
         Bitmap screenShot = screenInfo.getScreenShot();
         if (screenShot != null) canvas.drawBitmap(screenShot, 0, 0, bitmapPaint);
 
