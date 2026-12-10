@@ -23,4 +23,8 @@
     <color name="HalfAlpha">#66000000</color>
     <color name="HalfAlphaRed">#66110000</color>
     <color name="HalfAlphaGreen">#66001100</color>
+    <color name="widget_bg_color">#FFFFFFFF</color>
+    <color name="widget_stroke_color">#14000000</color>
+    <color name="widget_text_color">#FF1A1A2E</color>
+    <color name="widget_text_secondary_color">#FF8A8F9E</color>
 </resources>

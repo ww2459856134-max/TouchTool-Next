@@ -14,12 +14,17 @@ public enum ActionType {
     RECEIVED_SHARE_START,
     BROADCAST_START,
     OUT_CALL_START,
-    FILE_CHANGE_START,
-    INTERFACE_START,
-    SMS_START,
+    FILE_START,
+    QUICK_TILE_START,
+    GEOFENCE_START,
+    NODE_APPEAR_START,
+    NOTIFICATION_BUTTON_START,
     INNER_START,
 
     // 自定义相关
+    FILE_CHANGE_START,
+    INTERFACE_START,
+    SMS_START,
     CUSTOM_START,
     CUSTOM_END,
     EXECUTE_TASK,
@@ -31,6 +36,7 @@ public enum ActionType {
 
     // 逻辑
     IF_LOGIC,
+    ELSE_IF_LOGIC,
     WAIT_IF_LOGIC,
     SWITCH_LOGIC,
     CHOICE_LOGIC,
@@ -39,17 +45,16 @@ public enum ActionType {
     SEQUENCE_LOGIC,
     RANDOM_LOGIC,
     PARALLEL_LOGIC,
+    TRY_CATCH_LOGIC,
 
     // 通用任务
     DELAY,
     LOG,
-
-    // ESP32 HID 硬件注入（需在设置页配置设备）
     HID_RELAY,
     HID_KEY,
     HID_WHEEL,
+    PAGE_SCROLL,
     HID_INPUT_TEXT,
-
     STICK,
     CLOSE_STICK,
     CLOSE_ALL_STICK,
@@ -64,6 +69,9 @@ public enum ActionType {
     // 应用相关
     OPEN_APP,
     OPEN_URI_SCHEME,
+    WECHAT_MINI_PROGRAM,
+    CLOSE_APP,
+    RESTART_APP,
     OPEN_SHORTCUT,
     GET_CURRENT_APPLICATION,
     CHECK_IN_APPLICATION,
@@ -83,6 +91,9 @@ public enum ActionType {
     VIBRATE,
 
     SEND_NOTIFICATION,
+    NOTIFICATION_READ,
+    NOTIFICATION_READ_ALL,
+    NOTIFICATION_REMOVE,
     SEND_BROADCAST,
     SEND_TOAST,
 
@@ -90,6 +101,8 @@ public enum ActionType {
     READ_FROM_CLIPBOARD,
 
     SWITCH_SCREEN,
+    UNLOCK_SCREEN,
+    KEYGUARD_CHECK,
     GET_SCREEN_STATUS,
 
     SWITCH_CAPTURE,
@@ -107,6 +120,28 @@ public enum ActionType {
 
     GET_VOLUME,
     SET_VOLUME,
+
+    // 文件动作
+    LIST_DIR,
+    READ_FILE,
+    WRITE_FILE,
+    DELETE_FILE,
+    COPY_FILE,
+    MOVE_FILE,
+    GET_FILE_INFO,
+    CREATE_DIR,
+    CREATE_FILE,
+    RENAME_FILE,
+    ZIP_CREATE,
+    ZIP_EXTRACT,
+    READ_FILE_LINES,
+    APPEND_LINE,
+    SEARCH_FILE_CONTENT,
+    WRITE_IMAGE_FILE,
+    READ_IMAGE_FILE,
+    EXCEL_READ,
+    EXCEL_WRITE,
+    SQL_EXECUTE,
 
     // 数值
     NUMBER_ADD,
@@ -138,12 +173,25 @@ public enum ActionType {
     GET_OCR_TEXT,
     FIND_OCR_TEXT,
     IS_OCR_TEXT_EXIST,
+    CLOUD_OCR_TEXT,
     PARSE_JSON,
     TO_JSON,
     STRING_ENCODE,
     STRING_DECODE,
     STRING_ENCRYPT,
     STRING_TO_SINGLE_SELECT,
+    STRING_CONTAIN,
+    STRING_JOIN,
+    STRING_REGEX_EXTRACT,
+    STRING_LENGTH,
+    STRING_CUT,
+
+    HTTP_REQUEST,
+    JSON_GET_VALUE,
+    DOWNLOAD_FILE,
+    INSTALL_APK,
+    JSON_ARRAY,
+    JS_CODE,
 
     // 条件
     BOOLEAN_OR,
@@ -167,16 +215,20 @@ public enum ActionType {
     EDITTEXT_PASTE,
     PICK_NODE,
 
+
     // 图片
     GET_IMAGE,
     LOAD_IMAGE,
     CROP_IMAGE,
     RESIZE_IMAGE,
+    IMAGE_PREPROCESS,
     SAVE_IMAGE,
     FIND_IMAGE,
     FIND_IMAGES,
     IS_IMAGE_EXIST,
     TOUCH_IMAGE,
+    TOUCH_IMAGE_ALL,
+    DRAG_IMAGE,
     CREATE_QRCODE,
     PARSE_QRCODE,
     YOLO_DETECT,
@@ -207,6 +259,9 @@ public enum ActionType {
     POINTS_TO_TOUCH,
     TOUCH,
     TOUCH_POINT,
+
+    MULTI_FINGER_SWIPE,
+    CONTINUOUS_TAP,
 
     // 数组
     LIST_MAKE,
@@ -252,4 +307,7 @@ public enum ActionType {
     // 变量
     VAR_SET,
     VAR_GET,
+
+    // 硬件
+
 }

@@ -7,6 +7,7 @@ import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.annotations.SerializedName;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -38,7 +39,14 @@ import top.bogey.touch_tool.utils.GsonUtil;
 import top.bogey.touch_tool.utils.callback.BooleanResultCallback;
 
 public class Task extends Identity implements IActionManager, ITaskManager, IVariableManager, ITagManager {
+    // 当前存档结构版本。改动字段类型/语义/拆分时 +1，并在 TaskMigrator 里补一步迁移
+    public final static int SCHEMA_VERSION = 1;
+
     public final static int FLAG_DEBUG = 1;
+
+    // 存档结构版本：老数据没有这个字段，读出为 0；新建/迁移后写当前版本
+    @SerializedName("schemaVersion")
+    private int schemaVersion = SCHEMA_VERSION;
 
     private final long createTime;
 

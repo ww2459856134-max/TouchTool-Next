@@ -17,6 +17,16 @@ public class SettingSave<T> {
         this.defaultValue = defaultValue;
     }
 
+    /** 存储键名，供加密迁移使用 */
+    String getKey() {
+        return key;
+    }
+
+    /** 默认值（同时决定类型），供加密迁移使用 */
+    Object getDefaultValue() {
+        return defaultValue;
+    }
+
     public T get() {
         if (value != null) return value;
         Object object = switch (defaultValue) {

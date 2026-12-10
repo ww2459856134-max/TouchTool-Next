@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import top.bogey.touch_tool.MainApplication;
+import top.bogey.touch_tool.bean.save.setting.SettingSaver;
 import top.bogey.touch_tool.R;
 
 public class ActionMap {
@@ -25,21 +26,27 @@ public class ActionMap {
                     ActionType.RECEIVED_SHARE_START,
                     ActionType.BROADCAST_START,
                     ActionType.OUT_CALL_START,
+                    ActionType.FILE_START,
                     ActionType.FILE_CHANGE_START,
                     ActionType.INTERFACE_START,
                     ActionType.SMS_START,
+                    ActionType.GEOFENCE_START,
+                    ActionType.NODE_APPEAR_START,
+                    ActionType.NOTIFICATION_BUTTON_START,
                     ActionType.CUSTOM_START,
                     ActionType.CUSTOM_END
             ));
 
             case LOGIC -> list.addAll(Arrays.asList(
                     ActionType.IF_LOGIC,
+                    ActionType.ELSE_IF_LOGIC,
                     ActionType.WAIT_IF_LOGIC,
                     ActionType.FOR_LOGIC,
                     ActionType.WHILE_LOGIC,
                     ActionType.RANDOM_LOGIC,
                     ActionType.SEQUENCE_LOGIC,
                     ActionType.PARALLEL_LOGIC,
+                    ActionType.TRY_CATCH_LOGIC,
                     ActionType.SWITCH_LOGIC,
                     ActionType.CHOICE_LOGIC
             ));
@@ -47,12 +54,12 @@ public class ActionMap {
             case NORMAL -> list.addAll(Arrays.asList(
                     ActionType.DELAY,
 
+                    ActionType.LOG,
                     ActionType.HID_RELAY,
                     ActionType.HID_KEY,
                     ActionType.HID_WHEEL,
+                    ActionType.PAGE_SCROLL,
                     ActionType.HID_INPUT_TEXT,
-
-                    ActionType.LOG,
                     ActionType.STICK,
                     ActionType.CLOSE_STICK,
                     ActionType.CLOSE_ALL_STICK,
@@ -70,12 +77,16 @@ public class ActionMap {
                     ActionType.TOUCH_POINT,
                     ActionType.NODE_TOUCH,
                     ActionType.TOUCH_IMAGE,
+                    ActionType.DRAG_IMAGE,
                     ActionType.TOUCH_COLOR
             ));
 
             case APP -> list.addAll(Arrays.asList(
                     ActionType.OPEN_APP,
                     ActionType.OPEN_URI_SCHEME,
+                    ActionType.WECHAT_MINI_PROGRAM,
+                    ActionType.CLOSE_APP,
+                    ActionType.RESTART_APP,
                     ActionType.OPEN_SHORTCUT,
                     ActionType.GET_CURRENT_APPLICATION,
                     ActionType.CHECK_IN_APPLICATION,
@@ -85,6 +96,7 @@ public class ActionMap {
 
             case SYSTEM -> list.addAll(Arrays.asList(
                     ActionType.SHELL,
+                    ActionType.INSTALL_APK,
                     ActionType.SHARE_TO,
                     ActionType.SYSTEM_KEY,
 
@@ -93,6 +105,9 @@ public class ActionMap {
                     ActionType.TEXT_TO_SPEECH,
                     ActionType.VIBRATE,
                     ActionType.SEND_NOTIFICATION,
+                    ActionType.NOTIFICATION_READ,
+                    ActionType.NOTIFICATION_READ_ALL,
+                    ActionType.NOTIFICATION_REMOVE,
                     ActionType.SEND_BROADCAST,
                     ActionType.SEND_TOAST,
 
@@ -100,6 +115,8 @@ public class ActionMap {
                     ActionType.READ_FROM_CLIPBOARD,
 
                     ActionType.SWITCH_SCREEN,
+                    ActionType.UNLOCK_SCREEN,
+                    ActionType.KEYGUARD_CHECK,
                     ActionType.GET_SCREEN_STATUS,
 
                     ActionType.SWITCH_CAPTURE,
@@ -117,6 +134,29 @@ public class ActionMap {
 
                     ActionType.GET_VOLUME,
                     ActionType.SET_VOLUME
+            ));
+
+            case FILE -> list.addAll(Arrays.asList(
+                    ActionType.LIST_DIR,
+                    ActionType.READ_FILE,
+                    ActionType.WRITE_FILE,
+                    ActionType.DELETE_FILE,
+                    ActionType.COPY_FILE,
+                    ActionType.MOVE_FILE,
+                    ActionType.GET_FILE_INFO,
+                    ActionType.CREATE_DIR,
+                    ActionType.CREATE_FILE,
+                    ActionType.RENAME_FILE,
+                    // ZIP_CREATE 已并入 ZIP_EXTRACT（模式针脚切换压缩/解压），仅保留类型用于旧任务兼容
+                    ActionType.ZIP_EXTRACT,
+                    ActionType.READ_FILE_LINES,
+                    ActionType.APPEND_LINE,
+                    ActionType.SEARCH_FILE_CONTENT,
+                    ActionType.WRITE_IMAGE_FILE,
+                    ActionType.READ_IMAGE_FILE,
+                    ActionType.EXCEL_READ,
+                    ActionType.EXCEL_WRITE,
+                    ActionType.SQL_EXECUTE
             ));
 
             case NUMBER -> list.addAll(Arrays.asList(
@@ -150,11 +190,17 @@ public class ActionMap {
                     ActionType.STRING_DECODE,
                     ActionType.STRING_ENCRYPT,
                     ActionType.GET_OCR_TEXT,
+                    ActionType.CLOUD_OCR_TEXT,
                     ActionType.FIND_OCR_TEXT,
                     ActionType.IS_OCR_TEXT_EXIST,
                     ActionType.PARSE_JSON,
                     ActionType.STRING_FROM_OBJECT,
-                    ActionType.STRING_TO_SINGLE_SELECT
+                    ActionType.STRING_TO_SINGLE_SELECT,
+                    ActionType.STRING_CONTAIN,
+                    ActionType.STRING_JOIN,
+                    ActionType.STRING_REGEX_EXTRACT,
+                    ActionType.STRING_LENGTH,
+                    ActionType.STRING_CUT
             ));
 
              case BOOLEAN -> list.addAll(Arrays.asList(
@@ -177,7 +223,6 @@ public class ActionMap {
 
                     ActionType.NODE_TOUCH,
                     ActionType.EDITTEXT_INPUT,
-                    ActionType.EDITTEXT_PASTE,
                     ActionType.PICK_NODE
             ));
 
@@ -186,11 +231,13 @@ public class ActionMap {
                     ActionType.LOAD_IMAGE,
                     ActionType.CROP_IMAGE,
                     ActionType.RESIZE_IMAGE,
+                    ActionType.IMAGE_PREPROCESS,
                     ActionType.SAVE_IMAGE,
                     ActionType.FIND_IMAGE,
                     ActionType.FIND_IMAGES,
                     ActionType.IS_IMAGE_EXIST,
                     ActionType.TOUCH_IMAGE,
+                    ActionType.DRAG_IMAGE,
                     ActionType.CREATE_QRCODE,
                     ActionType.PARSE_QRCODE,
                     ActionType.YOLO_DETECT,
@@ -221,7 +268,9 @@ public class ActionMap {
                     ActionType.POINT_TO_TOUCH,
                     ActionType.POINTS_TO_TOUCH,
                     ActionType.TOUCH,
-                    ActionType.TOUCH_POINT
+                    ActionType.TOUCH_POINT,
+                    ActionType.MULTI_FINGER_SWIPE,
+                    ActionType.CONTINUOUS_TAP
             ));
 
             case LIST -> list.addAll(Arrays.asList(
@@ -244,14 +293,6 @@ public class ActionMap {
                     ActionType.LIST_REVERSE
             ));
 
-            case VIRTUAL_DISPLAY -> list.addAll(Arrays.asList(
-                    ActionType.VD_CREATE,
-                    ActionType.VD_CLOSE,
-                    ActionType.VD_LAUNCH_APP,
-                    ActionType.VD_SET_TARGET,
-                    ActionType.VD_GET_ALL
-            ));
-
             case MAP -> list.addAll(Arrays.asList(
                     ActionType.MAP_MAKE,
                     ActionType.MAP_FOREACH,
@@ -267,12 +308,68 @@ public class ActionMap {
                     ActionType.MAP_KEYS,
                     ActionType.MAP_VALUES
             ));
+
+            case VIRTUAL_DISPLAY -> list.addAll(Arrays.asList(
+                    ActionType.VD_CREATE,
+                    ActionType.VD_CLOSE,
+                    ActionType.VD_LAUNCH_APP,
+                    ActionType.VD_SET_TARGET,
+                    ActionType.VD_GET_ALL
+            ));
+
+            case API -> list.addAll(Arrays.asList(
+                    ActionType.HTTP_REQUEST,
+                    ActionType.JSON_GET_VALUE,
+                    ActionType.JSON_ARRAY,
+                    ActionType.JS_CODE,
+                    ActionType.DOWNLOAD_FILE
+            ));
+        }
+        return list;
+    }
+
+
+    // ===== 常用动作收藏 =====
+    // MMKV 里存 ActionType.name() 的逗号串，保持收藏顺序，最新的排最前
+    public static java.util.LinkedHashSet<String> getFavoriteNames() {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        String saved = SettingSaver.ACTION_FAVORITES.get();
+        if (saved != null && !saved.isEmpty()) {
+            for (String name : saved.split(",")) {
+                try {
+                    ActionType.valueOf(name);
+                    set.add(name);
+                } catch (IllegalArgumentException ignored) {
+                }
+            }
+        }
+        return set;
+    }
+
+    public static boolean isFavorite(ActionType type) {
+        return getFavoriteNames().contains(type.name());
+    }
+
+    public static void toggleFavorite(ActionType type) {
+        java.util.LinkedHashSet<String> set = getFavoriteNames();
+        if (!set.remove(type.name())) set.add(type.name());
+        SettingSaver.ACTION_FAVORITES.set(String.join(",", set));
+    }
+
+    // 收藏的动作类型列表（按收藏顺序）
+    public static java.util.List<ActionType> getFavoriteTypes() {
+        java.util.List<ActionType> list = new java.util.ArrayList<>();
+        for (String name : getFavoriteNames()) {
+            try {
+                list.add(ActionType.valueOf(name));
+            } catch (IllegalArgumentException ignored) {
+            }
         }
         return list;
     }
 
     public enum ActionGroupType {
-        START, LOGIC, NORMAL, CLICK, APP, SYSTEM, VIRTUAL_DISPLAY, NUMBER, STRING, BOOLEAN, NODE, IMAGE, AREA, POINT, LIST, MAP;
+        START, LOGIC, NORMAL, CLICK, APP, SYSTEM, FILE, VIRTUAL_DISPLAY, NUMBER, STRING, BOOLEAN, NODE, IMAGE, AREA, POINT, LIST, MAP, API;
 
         public String getName() {
             String[] strings = MainApplication.getInstance().getResources().getStringArray(R.array.action_group);

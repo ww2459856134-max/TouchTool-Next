@@ -1735,4 +1735,7 @@
     <string name="hid_wheel_action_dist_type">每格滑动距离</string>
     <string name="hid_wheel_action_dist_px">每格距离(像素，20-500)</string>
     <string name="hid_wheel_action_dist_pct">每格距离(屏%,1-50)</string>
+    <string name="task_import_overwrite_title">确认覆盖</string>
+    <string name="task_import_overwrite_message">本次导入将覆盖 %d 个本地已有任务，你在本地做的修改会丢失。\n\n建议返回并勾选「导入为副本」，保留本地版本。</string>
+    <string name="task_import_overwrite_confirm">仍然覆盖</string>
 </resources>

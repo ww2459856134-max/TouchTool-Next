@@ -34,6 +34,13 @@ public class Pin extends Identity {
     private Map<String, String> links = new HashMap<>();
     private String netName = "";
 
+    // 快速存变量：输出针脚绑定的变量 id，运行时执行完自动把针脚值写入该变量
+    private String saveVarId;
+
+    // 用户删除标记。只打标记、不从 pins 列表移除：针脚仍占住原来的位置，
+    // 「按位置反序列化」的老逻辑完全不受影响，删错了也能原样恢复（值、连线都还在）。
+    private Boolean removed;
+
     private boolean out;
     // 是否为动态针脚，动态针脚可以被删除
     private boolean dynamic;
@@ -80,6 +87,8 @@ public class Pin extends Identity {
         dynamic = GsonUtil.getAsBoolean(jsonObject, "dynamic", false);
         hide = GsonUtil.getAsBoolean(jsonObject, "hide", false);
         netName = normalizeNetName(GsonUtil.getAsString(jsonObject, "netName", ""));
+        saveVarId = GsonUtil.getAsString(jsonObject, "saveVarId", null);
+        removed = GsonUtil.getAsBoolean(jsonObject, "removed", false) ? Boolean.TRUE : null;
     }
 
     public void sync(Pin pin) {
@@ -92,6 +101,8 @@ public class Pin extends Identity {
         getValue().sync(pin.getValue());
         setLinks(pin.getLinks());
         setNetName(pin.getNetName());
+        setSaveVarId(pin.getSaveVarId());
+        if (pin.removed != null) setRemoved(pin.removed);
 
         setOut(pin.isOut());
         setDynamic(pin.isDynamic());
@@ -194,6 +205,40 @@ public class Pin extends Identity {
 
     public boolean isLinked() {
         return !links.isEmpty() || hasNetName();
+    }
+
+    // 上次运行时的值快照（仅内存，不入任务文件）
+    private transient String lastRunValue;
+    private transient long lastRunTime;
+
+    public void recordRunValue(PinBase recordValue) {
+        lastRunValue = PinDescribe.describe(recordValue);
+        lastRunTime = System.currentTimeMillis();
+    }
+
+    public String getLastRunValue() {
+        return lastRunValue;
+    }
+
+    public long getLastRunTime() {
+        return lastRunTime;
+    }
+
+    public String getSaveVarId() {
+        return saveVarId;
+    }
+
+    public void setSaveVarId(String saveVarId) {
+        this.saveVarId = saveVarId;
+    }
+
+    // 用户是否已删除该针脚（仅隐藏语义）
+    public boolean isRemoved() {
+        return removed != null && removed;
+    }
+
+    public void setRemoved(boolean removed) {
+        this.removed = removed;
     }
 
     public boolean hasDirectLinks() {

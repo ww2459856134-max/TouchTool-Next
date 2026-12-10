@@ -70,4 +70,8 @@ public class StringEqualAction extends CalculateAction {
 
         resultPin.getValue(PinBoolean.class).setValue(result);
     }
+
+    public Pin getResultPin() {
+        return resultPin;
+    }
 }

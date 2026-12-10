@@ -905,4 +905,28 @@
     <string name="map_foreach_action_desc">遍历字典中的每个键值对</string>
     <string name="map_foreach_action_break">跳出循环</string>
 
+    <string name="if_action_condition_mode">条件组合</string>
+    <string name="pin_add_condition">添加条件</string>
+    <string name="page_scroll_action">页面滚动</string>
+    <string name="page_scroll_action_desc">对页面上的可滚动控件（列表/ScrollView/ViewPager）直接执行系统滚动动作：本机执行、不依赖坐标，找不到控件时可用滑动手势兜底</string>
+    <string name="page_scroll_action_count">滚动次数</string>
+    <string name="page_scroll_action_mode">滚动方式</string>
+    <string name="page_scroll_action_duration">滑动时长(毫秒)</string>
+    <string name="page_scroll_action_ratio">滑动距离(%屏，100=一屏)</string>
+    <string name="page_scroll_action_fallback">找不到控件时滑动手势兜底</string>
+    <string name="help_page_scroll">两种滚动方式：\n1) 手势滑动（推荐，也是"自动"的首选）：在屏幕中部按设定距离和时长做本机滑动，由系统在拖拽瞬间判定命中哪个控件，桌面、抖音、自绘 View 都适用；"滑动距离(%屏)"填 100 即滑一整屏，填 200 自动连滑两屏；时长越短越像"甩"，短视频翻页更容易成功（建议 150~300ms）\n2) 控件滚动：对屏幕中心命中的可滚动控件执行系统方向 Action（ACTION_SCROLL_UP/DOWN 等），每次滚系统的"一页"，精确但幅度不可控，所以"滑动距离"对它无效\n自动模式 = 先手势，手势没滚成再退回控件；"仅控件"用于手势被系统拦截的极少数页面</string>
+    <string name="stick_screen_action_auto_close">自动关闭(秒，0=常驻)</string>
+    <string name="log_action_show_duration">显示时长(毫秒)</string>
+    <string name="pin_restore_all">全部添加</string>
+    <string name="add_removed_pin">添加已删除的参数（%d 项）</string>
+    <string name="test_run_title">试跑识别</string>
+    <string name="test_run_running">试跑中…</string>
+    <string name="test_run_switch">5 秒后截屏，请立刻切换到目标界面</string>
+    <string name="test_run_need_capture">截屏失败：请先在任务里开启截屏授权</string>
+    <string name="test_run_hit">命中 · 相似度 %1$d（阈值 %2$d）· 耗时 %3$d ms</string>
+    <string name="test_run_miss">未命中 · 最高相似度 %1$d（阈值 %2$d）· 耗时 %3$d ms</string>
+    <string name="test_run_suggest">阈值建议：%1$d（基于历史分数分布）</string>
+    <string name="test_run_adopt">采纳建议</string>
+    <string name="test_run_adopted">已采纳，相似度阈值改为 %1$d</string>
+    <string name="test_run_adopt_failed">写入失败</string>
 </resources>

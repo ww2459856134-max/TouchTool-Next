@@ -7,6 +7,7 @@
         <item>点击</item>
         <item>应用</item>
         <item>系统</item>
+        <item>文件</item>
         <item>虚拟屏</item>
         <item>数值</item>
         <item>文本</item>
@@ -17,6 +18,7 @@
         <item>位置</item>
         <item>列表</item>
         <item>字典</item>
+        <item>API</item>
     </string-array>
 
     <string-array name="group_type">
@@ -401,13 +403,6 @@
         <item>音乐应用</item>
     </string-array>
 
-    <string-array name="hid_relay_type">
-        <item>单击</item>
-        <item>滑动</item>
-        <item>长按</item>
-        <item>拖拽</item>
-        <item>连点</item>
-    </string-array>
     <string-array name="hid_key_type">
         <item>返回键</item>
         <item>主页键</item>
@@ -456,6 +451,206 @@
         <item>下中</item>
         <item>右下</item>
     </string-array>
+    <string-array name="find_node_relation">
+        <item>全部满足（且）</item>
+        <item>满足任一（或）</item>
+    </string-array>
+    <string-array name="match_image_scale_multi">
+        <item>原图</item>
+        <item>两倍</item>
+        <item>四倍</item>
+    </string-array>
+    <string-array name="picker_stability_level">
+        <item>低</item>
+        <item>中</item>
+        <item>高</item>
+    </string-array>
+    <string-array name="http_method">
+        <item>GET</item>
+        <item>POST</item>
+        <item>PUT</item>
+        <item>DELETE</item>
+    </string-array>
+    <string-array name="download_conflict">
+        <item>覆盖</item>
+        <item>自动重命名</item>
+        <item>跳过(已存在不下载)</item>
+    </string-array>
+    <string-array name="json_array_mode">
+        <item>取数组长度</item>
+        <item>取元素</item>
+    </string-array>
+    <string-array name="wechat_mini_env">
+        <item>正式版</item>
+        <item>体验版</item>
+        <item>开发版</item>
+    </string-array>
+    <string-array name="excel_read_mode">
+        <item>读单元格</item>
+        <item>读全表</item>
+        <item>读一行</item>
+        <item>读一列</item>
+        <item>按表头取值</item>
+        <item>列出工作表</item>
+    </string-array>
+    <string-array name="excel_write_mode">
+        <item>写单元格</item>
+        <item>追加一行</item>
+        <item>删除行</item>
+        <item>删除列</item>
+    </string-array>
+    <string-array name="shell_cmd_template">
+        <item>不使用模板</item>
+        <item>列出所有应用包名</item>
+        <item>查看电池状态</item>
+        <item>查看磁盘空间</item>
+        <item>查看系统属性</item>
+        <item>查看屏幕分辨率</item>
+        <item>查看运行中的进程</item>
+    </string-array>
+    <string-array name="shell_cmd_template_cmds">
+        <item>pm list packages</item>
+        <item>dumpsys battery</item>
+        <item>df -h</item>
+        <item>getprop</item>
+        <item>wm size</item>
+        <item>ps -A</item>
+    </string-array>
+    <string-array name="multi_finger_swipe_mode">
+        <item>张开（放大）</item>
+        <item>捏合（缩小）</item>
+        <item>同向滑动</item>
+    </string-array>
+    <string-array name="multi_swipe_direction">
+        <item>向上</item>
+        <item>向下</item>
+        <item>向左</item>
+        <item>向右</item>
+    </string-array>
+    <string-array name="touch_image_click_type">
+        <item>单击</item>
+        <item>长按</item>
+        <item>双击</item>
+        <item>重复点击</item>
+    </string-array>
+    <string-array name="image_preprocess_mode">
+        <item>灰度化</item>
+        <item>二值化</item>
+        <item>反色</item>
+        <item>不处理</item>
+    </string-array>
+    <string-array name="edit_text_input_mode">
+        <item>输入文本</item>
+        <item>粘贴剪贴板</item>
+    </string-array>
+    <string-array name="unlock_screen_mode">
+        <item>上滑解锁（无密码）</item>
+        <item>等用户解锁（有密码）</item>
+        <item>图案解锁（画九宫格）</item>
+    </string-array>
+    <string-array name="open_uri_scheme_mode">
+        <item>系统默认</item>
+        <item>浏览器</item>
+        <item>指定 App</item>
+    </string-array>
+    <string-array name="open_uri_scheme_preset">
+        <item>自定义链接</item>
+        <item>微信</item>
+        <item>微信扫一扫</item>
+        <item>支付宝</item>
+        <item>支付宝扫一扫</item>
+        <item>支付宝付款码</item>
+        <item>淘宝</item>
+        <item>京东</item>
+        <item>拼多多</item>
+        <item>小红书</item>
+        <item>抖音</item>
+        <item>Wi-Fi 设置</item>
+        <item>应用详情设置</item>
+        <item>拨号盘</item>
+        <item>短信</item>
+        <item>抖音·用户主页（替换用户ID）</item>
+        <item>抖音·搜索（替换关键词）</item>
+        <item>快手</item>
+        <item>快手·搜索（替换关键词）</item>
+        <item>小红书·用户主页（替换用户ID）</item>
+        <item>小红书·搜索（替换关键词）</item>
+        <item>设置·蓝牙</item>
+        <item>设置·通知</item>
+        <item>设置·开发者选项</item>
+        <item>设置·应用详情（改包名）</item>
+        <item>设置·应用权限（改包名）</item>
+        <item>设置·电池优化（保活）</item>
+        <item>设置·无障碍</item>
+    </string-array>
+    <string-array name="tile_slot">
+        <item>任务磁贴1</item>
+        <item>任务磁贴2</item>
+        <item>任务磁贴3</item>
+        <item>任务磁贴4</item>
+    </string-array>
+    <string-array name="geofence_type">
+        <item>@string/geofence_type_enter</item>
+        <item>@string/geofence_type_exit</item>
+        <item>任意切换</item>
+    </string-array>
+    <string-array name="image_file_format">
+        <item>PNG</item>
+        <item>JPEG</item>
+    </string-array>
+    <string-array name="file_event_type">
+        <item>任意事件</item>
+        <item>新建</item>
+        <item>修改</item>
+        <item>删除</item>
+        <item>移动</item>
+    </string-array>
+    <string-array name="edit_text_locate_mode">
+        <item>按序号查找</item>
+        <item>自动：已聚焦输入框</item>
+        <item>自动：文本匹配</item>
+        <item>自动：描述匹配</item>
+        <item>自动：ID 匹配</item>
+    </string-array>
+    <string-array name="edit_text_fallback">
+        <item>不做兜底</item>
+        <item>手势点击输入框后重试</item>
+    </string-array>
+    <string-array name="find_node_match_mode">
+        <item>包含</item>
+        <item>正则</item>
+        <item>精确</item>
+    </string-array>
+    <string-array name="find_node_sort">
+        <item>不排序</item>
+        <item>上→下</item>
+        <item>左→右</item>
+        <item>面积大→小</item>
+        <item>面积小→大</item>
+    </string-array>
+    <string-array name="page_scroll_mode">
+        <item>自动（手势优先，推荐）</item>
+        <item>仅手势滑动</item>
+        <item>仅控件滚动（一页，距离不参与）</item>
+    </string-array>
+    <string-array name="if_condition_mode">
+        <item>全部满足（且）</item>
+        <item>任一满足（或）</item>
+    </string-array>
+    <string-array name="zip_action_mode">
+        <item>解压到目录</item>
+        <item>压缩为 ZIP</item>
+        <item>查看包内清单</item>
+    </string-array>
+
+    <string-array name="hid_relay_type">
+        <item>单击</item>
+        <item>滑动</item>
+        <item>长按</item>
+        <item>拖拽</item>
+        <item>连点</item>
+    </string-array>
+
     <string-array name="touch_image_channel">
         <item>无障碍</item>
         <item>HID 触摸(ESP32)</item>

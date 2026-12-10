@@ -20,6 +20,16 @@ public enum PinSubType {
     // 多选
     MULTI_SELECT,
 
+    // 文本：从列表挑选
+    PICK_STRING,
+
+    // 代码：多行代码文本
+    CODE_TEXT,
+
+    // 路径：文件/目录路径选择
+    FILE_PATH,
+    DIR_PATH,
+
     // 其他：带图标，带文字
     WITH_ICON, WITH_STRING
 }

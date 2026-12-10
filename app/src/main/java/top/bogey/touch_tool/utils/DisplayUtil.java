@@ -357,6 +357,9 @@ public class DisplayUtil {
 
     public static native MatchResult nativeMatchTemplate(Bitmap bitmap, Bitmap template, int speed, boolean canny);
 
+    // 缩放选项第 4 项「特征点」：走 ORB 特征点匹配，对缩放/旋转/轻微形变鲁棒
+    public static final int FEATURE_MATCH_SPEED = 3;
+
     public static Rect matchTemplate(Bitmap bitmap, Bitmap template, Rect area, int similarity) {
         return matchTemplate(bitmap, template, area, similarity, 0, false);
     }

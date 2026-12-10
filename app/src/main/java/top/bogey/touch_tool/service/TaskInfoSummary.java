@@ -35,7 +35,10 @@ import top.bogey.touch_tool.bean.action.start.NotificationStartAction;
 import top.bogey.touch_tool.bean.action.start.ReceivedShareStartAction;
 import top.bogey.touch_tool.bean.action.start.ScreenStartAction;
 import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
+import top.bogey.touch_tool.bean.action.start.FileStartAction;
+import top.bogey.touch_tool.bean.action.start.GeofenceStartAction;
 import top.bogey.touch_tool.bean.action.start.InterfaceStartAction;
+import top.bogey.touch_tool.bean.action.start.NodeAppearStartAction;
 import top.bogey.touch_tool.bean.action.start.SmsStartAction;
 import top.bogey.touch_tool.bean.action.start.StartAction;
 import top.bogey.touch_tool.bean.pin.Pin;
@@ -613,6 +616,37 @@ public class TaskInfoSummary {
     // 短信事件
     private SmsInfo smsInfo;
 
+    private FileEventInfo fileEventInfo;
+    private LocationInfo locationInfo;
+    private NodeAppearInfo nodeAppearInfo;
+
+    public FileEventInfo getFileEventInfo() {
+        return fileEventInfo;
+    }
+
+    public void setFileEventInfo(String path, String event) {
+        fileEventInfo = new FileEventInfo(path, event);
+        tryStartActions(FileStartAction.class);
+    }
+
+    public LocationInfo getLocationInfo() {
+        return locationInfo;
+    }
+
+    public void setLocationInfo(double lat, double lng) {
+        locationInfo = new LocationInfo(lat, lng);
+        tryStartActions(GeofenceStartAction.class);
+    }
+
+    public NodeAppearInfo getNodeAppearInfo() {
+        return nodeAppearInfo;
+    }
+
+    public void setNodeAppearInfo(String packageName, String text) {
+        nodeAppearInfo = new NodeAppearInfo(packageName, text);
+        tryStartActions(NodeAppearStartAction.class);
+    }
+
     public SmsInfo getSmsInfo() {
         return smsInfo;
     }
@@ -624,6 +658,15 @@ public class TaskInfoSummary {
 
     /** 单条界面文本及其屏幕位置（供区域限定匹配） */
     public record UiLineInfo(String text, android.graphics.Rect bounds) {
+    }
+
+    public record FileEventInfo(String path, String event) {
+    }
+
+    public record LocationInfo(double lat, double lng) {
+    }
+
+    public record NodeAppearInfo(String packageName, String text) {
     }
 
     public record UiEventInfo(String packageName, String className, String text, String ids, java.util.List<UiLineInfo> lines) {

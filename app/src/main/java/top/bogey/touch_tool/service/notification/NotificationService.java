@@ -18,6 +18,23 @@ import top.bogey.touch_tool.utils.AppLog;
 
 public class NotificationService extends NotificationListenerService {
     private static boolean isEnabled = false;
+    private static NotificationService instance;
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        instance = this;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        instance = null;
+    }
+
+    public static NotificationService getInstance() {
+        return instance;
+    }
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {

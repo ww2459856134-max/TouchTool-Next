@@ -92,6 +92,11 @@ public class SettingSaver {
     /// 蓝图是否可编辑
     public final static SettingSave<Boolean> BLUEPRINT_EDITABLE = new SettingSave<>("BLUEPRINT_EDITABLE", true);
     public final static SettingSave<Boolean> TASK_LOG_FAIL_SCREENSHOT = new SettingSave<>("TASK_LOG_FAIL_SCREENSHOT", false);
+    /// 百度云 OCR 密钥（CloudOcrAction 使用）
+    public final static SettingSave<String> BAIDU_OCR_API_KEY = new SettingSave<>("BAIDU_OCR_API_KEY", "");
+    public final static SettingSave<String> BAIDU_OCR_SECRET_KEY = new SettingSave<>("BAIDU_OCR_SECRET_KEY", "");
+    /// 动作卡收藏列表（ActionMap 收藏排序使用）
+    public final static SettingSave<String> ACTION_FAVORITES = new SettingSave<>("ACTION_FAVORITES", "");
     public final static SettingSave<Boolean> BLUEPRINT_CANVAS_ENGINE = new SettingSave<>("BLUEPRINT_CANVAS_ENGINE", true);
     public final static SettingSave<Boolean> BLUEPRINT_SHOW_MINIMAP = new SettingSave<>("BLUEPRINT_SHOW_MINIMAP", true);
     public final static SettingSave<Boolean> BLUEPRINT_TILE_CACHE = new SettingSave<>("BLUEPRINT_TILE_CACHE", true);

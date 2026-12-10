@@ -13,6 +13,29 @@ import top.bogey.touch_tool.bean.action.Action;
 public class RunResultSaver {
     private static volatile RunResultSaver instance;
 
+    // 任务维度的运行统计（本会话累计）
+    public static class TaskStats {
+        public int runCount;
+        public int executed;
+        public int success;
+        public int unachieved;
+        public int error;
+        public final Map<String, long[]> actionAgg = new ConcurrentHashMap<>(); // actionId -> [count, totalTime, maxTime]
+        public final Map<String, String> actionTitles = new ConcurrentHashMap<>();
+        public String lastRunTime;
+    }
+
+    private final Map<String, TaskStats> statsMap = new ConcurrentHashMap<>();
+
+    public static String formatDurationText(long ms) {
+        if (ms >= 1000) return String.format(java.util.Locale.ROOT, "%.1fs", ms / 1000.0);
+        return ms + "ms";
+    }
+
+    public TaskStats getStats(String taskId) {
+        return statsMap.computeIfAbsent(taskId, k -> new TaskStats());
+    }
+
     private final Map<String, ActionRunResult> results = new ConcurrentHashMap<>();
     // 每个任务本轮运行的开始时间：早于它的结果视为上一轮残留
     private final Map<String, Long> runMarks = new ConcurrentHashMap<>();
