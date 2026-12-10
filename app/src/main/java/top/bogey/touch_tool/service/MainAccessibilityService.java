@@ -154,12 +154,22 @@ public class MainAccessibilityService extends AccessibilityService {
                 taskInfoSummary.enterLauncher(windowPackage);
             }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-            // 界面内容变化：采集事件自带文本，供界面内容触发卡匹配（全局节流在 TaskInfoSummary）
+            // 界面内容变化：先取事件自带文本；多数应用该文本为空，则遍历当前界面节点树采集
+            // （全局节流在 TaskInfoSummary，遍历深度/数量有上限防卡顿）
             if (packageName == null || packageName.isEmpty()) return;
             List<CharSequence> contentTexts = event.getText();
-            if (contentTexts == null || contentTexts.isEmpty()) return;
             StringBuilder contentBuilder = new StringBuilder();
-            for (CharSequence cs : contentTexts) contentBuilder.append(cs).append('\n');
+            if (contentTexts != null) {
+                for (CharSequence cs : contentTexts) contentBuilder.append(cs).append('\n');
+            }
+            if (contentBuilder.length() == 0) {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null) {
+                    collectNodeCounter = 0;
+                    collectNodeText(root, contentBuilder, 0);
+                }
+            }
+            if (contentBuilder.length() == 0) return;
             taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString());
         } else if (eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             if (packageName == null || className == null) return;
@@ -195,6 +205,21 @@ public class MainAccessibilityService extends AccessibilityService {
                 content.put(Notification.EXTRA_TEXT, text);
                 taskInfoSummary.setNotification(TaskInfoSummary.NotificationType.TOAST, packageName, content);
             }
+        }
+    }
+
+    /** 深度优先采集节点文本与内容描述，深度与节点数有上限，防止大界面遍历卡顿 */
+    private int collectNodeCounter = 0;
+
+    private void collectNodeText(AccessibilityNodeInfo node, StringBuilder builder, int depth) {
+        if (node == null || depth > 10 || collectNodeCounter > 400) return;
+        collectNodeCounter++;
+        CharSequence text = node.getText();
+        if (text != null && text.length() > 0) builder.append(text).append('\n');
+        CharSequence desc = node.getContentDescription();
+        if (desc != null && desc.length() > 0) builder.append(desc).append('\n');
+        for (int i = 0; i < node.getChildCount(); i++) {
+            collectNodeText(node.getChild(i), builder, depth + 1);
         }
     }
 

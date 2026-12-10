@@ -42,6 +42,7 @@ import top.bogey.touch_tool.bean.pin.Pin;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinObject;
 import top.bogey.touch_tool.bean.save.setting.SettingSaver;
 import top.bogey.touch_tool.bean.save.task.TaskSaver;
+import top.bogey.touch_tool.utils.DevDiag;
 import top.bogey.touch_tool.bean.task.Task;
 import top.bogey.touch_tool.ui.MainActivity;
 import top.bogey.touch_tool.ui.custom.float_view.ChoiceExecuteFloatView;
@@ -598,6 +599,12 @@ public class TaskInfoSummary {
         if (now - lastUiEventTs < 150) return;
         lastUiEventTs = now;
         uiEventInfo = new UiEventInfo(packageName, className, text);
+        // 诊断：任务里存在界面内容触发卡时记录采集样本，便于排查"不触发"
+        if (!TaskSaver.getInstance().getTasks(InterfaceStartAction.class).isEmpty()) {
+            String sample = text == null ? "" : text.replace('\n', ' ');
+            if (sample.length() > 80) sample = sample.substring(0, 80);
+            DevDiag.log("uiEvent", packageName + " | " + sample);
+        }
         tryStartActions(InterfaceStartAction.class);
     }
 
