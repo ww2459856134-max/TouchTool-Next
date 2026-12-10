@@ -91,9 +91,14 @@
     <string name="file_change_start_action_trigger_time">触发时间</string>
 
     <string name="interface_start_action">界面内容时执行</string>
-    <string name="interface_start_action_desc">指定应用的界面出现匹配文本时执行任务。匹配文本必填（防止界面频繁变化导致反复触发），输出针脚给出触发应用、触发文本与界面类名</string>
+    <string name="interface_start_action_desc">指定应用的界面出现匹配文本时执行任务。匹配文本必填，支持 | 分隔多关键词任意命中；可选正则匹配、排除文本、控件ID过滤、最小触发间隔、仅触发一次。输出针脚给出触发应用、触发文本与界面类名</string>
     <string name="interface_start_action_app">筛选应用（可选）</string>
     <string name="interface_start_action_text">匹配文本（必填）</string>
+    <string name="interface_start_action_regex">正则匹配</string>
+    <string name="interface_start_action_exclude">排除文本（可选）</string>
+    <string name="interface_start_action_id">控件ID过滤（可选）</string>
+    <string name="interface_start_action_cooldown">最小触发间隔(ms)</string>
+    <string name="interface_start_action_once">仅触发一次</string>
     <string name="interface_start_action_trigger_app">触发应用</string>
     <string name="interface_start_action_trigger_text">触发文本</string>
     <string name="interface_start_action_class">界面类名</string>

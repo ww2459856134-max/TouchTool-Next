@@ -69,6 +69,7 @@ import top.bogey.touch_tool.bean.action.start.BroadcastStartAction;
 import top.bogey.touch_tool.bean.action.start.StartAction;
 import top.bogey.touch_tool.bean.action.start.TimeStartAction;
 import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
+import top.bogey.touch_tool.bean.action.start.InterfaceStartAction;
 import android.os.FileObserver;
 import top.bogey.touch_tool.bean.other.log.LogInfo;
 import top.bogey.touch_tool.bean.other.log.NormalLog;
@@ -139,14 +140,20 @@ public class MainAccessibilityService extends AccessibilityService {
             if (event.getText() != null) {
                 for (CharSequence cs : event.getText()) windowBuilder.append(cs).append('\n');
             }
+            String windowIds = null;
             if (windowBuilder.length() == 0) {
-                AccessibilityNodeInfo root = getRootInActiveWindow();
-                if (root != null) {
-                    collectNodeText(root, windowBuilder);
+                // 空闲零开销：不存在界面内容触发任务时跳过树遍历
+                if (hasInterfaceTasks()) {
+                    AccessibilityNodeInfo root = getRootInActiveWindow();
+                    if (root != null) {
+                        StringBuilder idBuilder = new StringBuilder();
+                        collectNodeText(root, windowBuilder, idBuilder);
+                        windowIds = idBuilder.toString();
+                    }
                 }
             }
             if (windowBuilder.length() > 0) {
-                taskInfoSummary.setUiEventInfo(packageName, className, windowBuilder.toString());
+                taskInfoSummary.setUiEventInfo(packageName, className, windowBuilder.toString(), windowIds);
             }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // 部分桌面切回桌面不发窗口状态变化事件，按激活窗口兜底
@@ -163,13 +170,14 @@ public class MainAccessibilityService extends AccessibilityService {
                 taskInfoSummary.enterLauncher(windowPackage);
             }
             // 窗口集合变化也采集界面文本（部分手势回桌面只发该事件）
-            if (windowPackage != null) {
+            if (windowPackage != null && hasInterfaceTasks()) {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
                 if (root != null) {
                     StringBuilder windowsBuilder = new StringBuilder();
-                    collectNodeText(root, windowsBuilder);
+                    StringBuilder idBuilder = new StringBuilder();
+                    collectNodeText(root, windowsBuilder, idBuilder);
                     if (windowsBuilder.length() > 0) {
-                        taskInfoSummary.setUiEventInfo(windowPackage, null, windowsBuilder.toString());
+                        taskInfoSummary.setUiEventInfo(windowPackage, null, windowsBuilder.toString(), idBuilder.toString());
                     }
                 }
             }
@@ -179,17 +187,23 @@ public class MainAccessibilityService extends AccessibilityService {
             if (packageName == null || packageName.isEmpty()) return;
             List<CharSequence> contentTexts = event.getText();
             StringBuilder contentBuilder = new StringBuilder();
+            String contentIds = null;
             if (contentTexts != null) {
                 for (CharSequence cs : contentTexts) contentBuilder.append(cs).append('\n');
             }
             if (contentBuilder.length() == 0) {
-                AccessibilityNodeInfo root = getRootInActiveWindow();
-                if (root != null) {
-                    collectNodeText(root, contentBuilder);
+                // 空闲零开销：不存在界面内容触发任务时跳过树遍历
+                if (hasInterfaceTasks()) {
+                    AccessibilityNodeInfo root = getRootInActiveWindow();
+                    if (root != null) {
+                        StringBuilder idBuilder = new StringBuilder();
+                        collectNodeText(root, contentBuilder, idBuilder);
+                        contentIds = idBuilder.toString();
+                    }
                 }
             }
             if (contentBuilder.length() == 0) return;
-            taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString());
+            taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString(), contentIds);
         } else if (eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             if (packageName == null || className == null) return;
             Map<String, String> content = new HashMap<>();
@@ -227,9 +241,14 @@ public class MainAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** 是否存在启用的界面内容触发任务：不存在则跳过节点树遍历（空闲零开销） */
+    private boolean hasInterfaceTasks() {
+        return !TaskSaver.getInstance().getTasks(InterfaceStartAction.class).isEmpty();
+    }
+
     /** 广度优先采集节点文本与内容描述：桌面等深层界面（层级>10）文字也能采到；
      *  节点数与深度有上限防卡顿（上限参考控件识别的全量遍历，节流在 TaskInfoSummary） */
-    private void collectNodeText(AccessibilityNodeInfo root, StringBuilder builder) {
+    private void collectNodeText(AccessibilityNodeInfo root, StringBuilder builder, StringBuilder idBuilder) {
         java.util.ArrayDeque<AccessibilityNodeInfo> queue = new java.util.ArrayDeque<>();
         java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
         queue.add(root);
@@ -244,6 +263,10 @@ public class MainAccessibilityService extends AccessibilityService {
             if (text != null && text.length() > 0) builder.append(text).append('\n');
             CharSequence desc = node.getContentDescription();
             if (desc != null && desc.length() > 0) builder.append(desc).append('\n');
+            if (idBuilder != null) {
+                String id = node.getViewIdResourceName();
+                if (id != null && !id.isEmpty()) idBuilder.append(id).append('\n');
+            }
             int childCount = node.getChildCount();
             for (int i = 0; i < childCount; i++) {
                 AccessibilityNodeInfo child = node.getChild(i);

@@ -589,18 +589,20 @@ public class TaskInfoSummary {
     // 界面内容事件：内容变化事件极高频，全局节流防风暴
     private UiEventInfo uiEventInfo;
     private long lastUiEventTs = 0L;
+    private long lastUiDiagTs = 0L;
 
     public UiEventInfo getUiEventInfo() {
         return uiEventInfo;
     }
 
-    public void setUiEventInfo(String packageName, String className, String text) {
+    public void setUiEventInfo(String packageName, String className, String text, String ids) {
         long now = System.currentTimeMillis();
         if (now - lastUiEventTs < 150) return;
         lastUiEventTs = now;
-        uiEventInfo = new UiEventInfo(packageName, className, text);
-        // 诊断：任务里存在界面内容触发卡时记录采集样本，便于排查"不触发"
-        if (!TaskSaver.getInstance().getTasks(InterfaceStartAction.class).isEmpty()) {
+        uiEventInfo = new UiEventInfo(packageName, className, text, ids);
+        // 诊断：任务里存在界面内容触发卡时记录采集样本，最多 10 秒一条防刷盘
+        if (!TaskSaver.getInstance().getTasks(InterfaceStartAction.class).isEmpty() && now - lastUiDiagTs >= 10000) {
+            lastUiDiagTs = now;
             String sample = text == null ? "" : text.replace('\n', ' ');
             if (sample.length() > 80) sample = sample.substring(0, 80);
             DevDiag.log("uiEvent", packageName + " | " + sample);
@@ -620,7 +622,7 @@ public class TaskInfoSummary {
         tryStartActions(SmsStartAction.class);
     }
 
-    public record UiEventInfo(String packageName, String className, String text) {
+    public record UiEventInfo(String packageName, String className, String text, String ids) {
     }
 
     public record SmsInfo(String sender, String content) {
