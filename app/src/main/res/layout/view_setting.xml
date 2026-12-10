@@ -304,10 +304,21 @@
                     android:layout_height="wrap_content"
                     android:layout_marginBottom="?attr/defaultOffset"
                     android:layout_marginTop="?attr/defaultOffset"
-                    app:rowCorner="bottom"
+                    app:rowCorner="middle"
                     app:description="@string/permission_setting_location_desc"
                     app:icon="@drawable/icon_my_location"
                     app:title="@string/permission_setting_location" />
+
+                <top.bogey.touch_tool.ui.setting.widget.SettingWidgetSwitch
+                    android:id="@+id/smsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="?attr/defaultOffset"
+                    android:layout_marginTop="?attr/defaultOffset"
+                    app:rowCorner="bottom"
+                    app:description="@string/permission_setting_sms_desc"
+                    app:icon="@drawable/icon_sms"
+                    app:title="@string/permission_setting_sms" />
 
             </LinearLayout>
 

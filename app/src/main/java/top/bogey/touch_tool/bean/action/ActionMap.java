@@ -26,6 +26,8 @@ public class ActionMap {
                     ActionType.BROADCAST_START,
                     ActionType.OUT_CALL_START,
                     ActionType.FILE_CHANGE_START,
+                    ActionType.INTERFACE_START,
+                    ActionType.SMS_START,
                     ActionType.CUSTOM_START,
                     ActionType.CUSTOM_END
             ));

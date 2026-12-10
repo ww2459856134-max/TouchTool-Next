@@ -90,6 +90,23 @@
     <string name="file_change_start_action_old_path">旧文件路径</string>
     <string name="file_change_start_action_trigger_time">触发时间</string>
 
+    <string name="interface_start_action">界面内容时执行</string>
+    <string name="interface_start_action_desc">指定应用的界面出现匹配文本时执行任务。匹配文本必填（防止界面频繁变化导致反复触发），输出针脚给出触发应用、触发文本与界面类名</string>
+    <string name="interface_start_action_app">筛选应用（可选）</string>
+    <string name="interface_start_action_text">匹配文本（必填）</string>
+    <string name="interface_start_action_trigger_app">触发应用</string>
+    <string name="interface_start_action_trigger_text">触发文本</string>
+    <string name="interface_start_action_class">界面类名</string>
+    <string name="interface_start_action_time">触发时间</string>
+
+    <string name="sms_start_action">收到短信时执行</string>
+    <string name="sms_start_action_desc">收到新短信时执行任务，可按发件人或内容关键词过滤，需在设置页开启“短信监听”权限。长短信会自动拼接</string>
+    <string name="sms_start_action_sender_filter">发件人过滤（可选）</string>
+    <string name="sms_start_action_keyword">内容关键词（可选）</string>
+    <string name="sms_start_action_sender">发件人</string>
+    <string name="sms_start_action_content">短信内容</string>
+    <string name="sms_start_action_time">触发时间</string>
+
     <!-- 动作-Logic -->
     <string name="if_action">如果…就…</string>
     <string name="if_action_desc">满足条件时执行，否则执行未达成节点</string>

@@ -291,6 +291,30 @@ public class BaseActivity extends AppCompatActivity {
         }
     }
 
+    public void launcherReceiveSms(ActivityResultCallback callback) {
+        if (permissionLauncher == null) {
+            if (callback != null) callback.onResult(Activity.RESULT_CANCELED, null);
+            return;
+        }
+
+        String permission = Manifest.permission.RECEIVE_SMS;
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            if (callback != null) callback.onResult(Activity.RESULT_OK, null);
+        } else if (shouldShowRequestPermissionRationale(permission)) {
+            AppUtil.showDialog(this, R.string.permission_setting_sms_desc, result -> {
+                if (result) {
+                    resultCallback = callback;
+                    permissionLauncher.launch(permission);
+                } else {
+                    if (callback != null) callback.onResult(Activity.RESULT_CANCELED, null);
+                }
+            });
+        } else {
+            resultCallback = callback;
+            permissionLauncher.launch(permission);
+        }
+    }
+
     /** 上次尝试拉起无障碍服务的时间：避免界面反复重建时来回切开关，把应用自己重启成循环。 */
     private static long lastAccessibilityRecoverTs = 0L;
 

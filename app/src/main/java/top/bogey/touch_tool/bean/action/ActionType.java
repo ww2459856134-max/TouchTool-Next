@@ -15,6 +15,8 @@ public enum ActionType {
     BROADCAST_START,
     OUT_CALL_START,
     FILE_CHANGE_START,
+    INTERFACE_START,
+    SMS_START,
     INNER_START,
 
     // 自定义相关

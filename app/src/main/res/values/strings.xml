@@ -367,6 +367,9 @@
     <string name="permission_setting_bluetooth">蓝牙监听</string>
     <string name="permission_setting_bluetooth_desc">启用蓝牙监听能使用“蓝牙变动时执行”、“获取蓝牙设备”的能力</string>
 
+    <string name="permission_setting_sms">短信监听</string>
+    <string name="permission_setting_sms_desc">启用短信监听能使用“收到短信时执行”的能力，应用仅读取短信内容用于触发，不会上传</string>
+
     <string name="permission_setting_location">精确定位</string>
     <string name="permission_setting_location_desc">启用精确定位能使用“获取WiFi信息”的能力</string>
 

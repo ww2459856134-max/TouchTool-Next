@@ -35,6 +35,8 @@ import top.bogey.touch_tool.bean.action.start.NotificationStartAction;
 import top.bogey.touch_tool.bean.action.start.ReceivedShareStartAction;
 import top.bogey.touch_tool.bean.action.start.ScreenStartAction;
 import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
+import top.bogey.touch_tool.bean.action.start.InterfaceStartAction;
+import top.bogey.touch_tool.bean.action.start.SmsStartAction;
 import top.bogey.touch_tool.bean.action.start.StartAction;
 import top.bogey.touch_tool.bean.pin.Pin;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinObject;
@@ -581,6 +583,40 @@ public class TaskInfoSummary {
     public void setFileChangeInfo(String path, int event, String oldPath, boolean rename) {
         fileChangeInfo = new FileChangeInfo(path, event, oldPath, rename);
         tryStartActions(FileChangeStartAction.class);
+    }
+
+    // 界面内容事件：内容变化事件极高频，全局节流防风暴
+    private UiEventInfo uiEventInfo;
+    private long lastUiEventTs = 0L;
+
+    public UiEventInfo getUiEventInfo() {
+        return uiEventInfo;
+    }
+
+    public void setUiEventInfo(String packageName, String className, String text) {
+        long now = System.currentTimeMillis();
+        if (now - lastUiEventTs < 150) return;
+        lastUiEventTs = now;
+        uiEventInfo = new UiEventInfo(packageName, className, text);
+        tryStartActions(InterfaceStartAction.class);
+    }
+
+    // 短信事件
+    private SmsInfo smsInfo;
+
+    public SmsInfo getSmsInfo() {
+        return smsInfo;
+    }
+
+    public void setSmsInfo(String sender, String content) {
+        smsInfo = new SmsInfo(sender, content);
+        tryStartActions(SmsStartAction.class);
+    }
+
+    public record UiEventInfo(String packageName, String className, String text) {
+    }
+
+    public record SmsInfo(String sender, String content) {
     }
 
     public PhoneState getPhoneState() {

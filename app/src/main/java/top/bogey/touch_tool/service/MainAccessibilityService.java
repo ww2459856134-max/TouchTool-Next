@@ -1,6 +1,7 @@
 package top.bogey.touch_tool.service;
 
 import android.accessibilityservice.AccessibilityService;
+import android.Manifest;
 import android.accessibilityservice.GestureDescription;
 import android.annotation.SuppressLint;
 import android.app.AlarmManager;
@@ -26,8 +27,11 @@ import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.content.pm.PackageManager;
+import android.provider.Telephony;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.telephony.SmsMessage;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -130,6 +134,11 @@ public class MainAccessibilityService extends AccessibilityService {
                 }
             }
             taskInfoSummary.enterActivity(packageName, className);
+            if (event.getText() != null && !event.getText().isEmpty()) {
+                StringBuilder textBuilder = new StringBuilder();
+                for (CharSequence cs : event.getText()) textBuilder.append(cs).append('\n');
+                taskInfoSummary.setUiEventInfo(packageName, className, textBuilder.toString());
+            }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // 部分桌面切回桌面不发窗口状态变化事件，按激活窗口兜底
             String windowPackage = null;
@@ -144,6 +153,14 @@ public class MainAccessibilityService extends AccessibilityService {
             if (windowPackage != null && taskInfoSummary.isLauncherApp(windowPackage)) {
                 taskInfoSummary.enterLauncher(windowPackage);
             }
+        } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            // 界面内容变化：采集事件自带文本，供界面内容触发卡匹配（全局节流在 TaskInfoSummary）
+            if (packageName == null || packageName.isEmpty()) return;
+            List<CharSequence> contentTexts = event.getText();
+            if (contentTexts == null || contentTexts.isEmpty()) return;
+            StringBuilder contentBuilder = new StringBuilder();
+            for (CharSequence cs : contentTexts) contentBuilder.append(cs).append('\n');
+            taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString());
         } else if (eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             if (packageName == null || className == null) return;
             Map<String, String> content = new HashMap<>();
@@ -256,6 +273,7 @@ public class MainAccessibilityService extends AccessibilityService {
             resetAllAlarm();
             resetAllBroadcast();
             resetAllFileWatchers();
+            resetSmsReceiver();
             initTTS();
             SuperUser.getInstance().init(result -> {
             });
@@ -273,6 +291,7 @@ public class MainAccessibilityService extends AccessibilityService {
             stopSound(null);
             cancelAllAlarm();
             cancelAllBroadcast();
+            cancelSmsReceiver();
             destroyTTS();
             SuperUser.getInstance().exit();
             FloatWindow.dismiss(KeepAliveFloatView.class.getName());
@@ -734,6 +753,41 @@ public class MainAccessibilityService extends AccessibilityService {
     // 文件监听 ----------------------------------------------------------------------------- end
 
     private final Map<String, BroadcastReceiver> broadcastReceivers = new HashMap<>();
+    private BroadcastReceiver smsReceiver = null;
+
+    /** 按设置与权限状态重置短信监听接收器 */
+    public void resetSmsReceiver() {
+        cancelSmsReceiver();
+        if (!SettingSaver.PERMISSION_SMS.get()) return;
+        if (checkSelfPermission(Manifest.permission.RECEIVE_SMS) != PackageManager.PERMISSION_GRANTED) return;
+
+        smsReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                SmsMessage[] messages = Telephony.Sms.Intents.getMessagesFromIntent(intent);
+                if (messages == null || messages.length == 0) return;
+                StringBuilder body = new StringBuilder();
+                String sender = null;
+                for (SmsMessage message : messages) {
+                    if (sender == null) sender = message.getOriginatingAddress();
+                    String text = message.getMessageBody();
+                    if (text != null) body.append(text);
+                }
+                TaskInfoSummary.getInstance().setSmsInfo(sender == null ? "" : sender, body.toString());
+            }
+        };
+        IntentFilter filter = new IntentFilter("android.provider.Telephony.SMS_RECEIVED");
+        ContextCompat.registerReceiver(this, smsReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+    }
+
+    public void cancelSmsReceiver() {
+        if (smsReceiver == null) return;
+        try {
+            unregisterReceiver(smsReceiver);
+        } catch (IllegalArgumentException ignored) {
+        }
+        smsReceiver = null;
+    }
 
     private void resetAllBroadcast() {
         cancelAllBroadcast();

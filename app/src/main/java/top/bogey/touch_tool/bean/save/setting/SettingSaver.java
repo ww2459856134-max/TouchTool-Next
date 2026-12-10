@@ -68,6 +68,8 @@ public class SettingSaver {
     public final static SettingSave<Boolean> PERMISSION_BLUETOOTH = new SettingSave<>("PERMISSION_BLUETOOTH", false);
     /// 定位权限
     public final static SettingSave<Boolean> PERMISSION_LOCATION = new SettingSave<>("PERMISSION_LOCATION", false);
+    /// 短信权限
+    public final static SettingSave<Boolean> PERMISSION_SMS = new SettingSave<>("PERMISSION_SMS", false);
 
     /// 任务设置
     /// 自动备份

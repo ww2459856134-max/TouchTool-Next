@@ -397,6 +397,25 @@ public class SettingView extends Fragment {
         });
         binding.locationSwitch.setChecked(SettingSaver.PERMISSION_LOCATION.get());
 
+        // 短信监听
+        binding.smsSwitch.setOnSwitchClickListener(v -> {
+            if (binding.smsSwitch.isChecked()) {
+                binding.smsSwitch.setChecked(false);
+                activity.launcherReceiveSms((code, data) -> {
+                    boolean enable = code == Activity.RESULT_OK && activity.checkSelfPermission(Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED;
+                    SettingSaver.PERMISSION_SMS.set(enable);
+                    binding.smsSwitch.setChecked(enable);
+                    MainAccessibilityService service = MainApplication.getInstance().getService();
+                    if (service != null && service.isEnabled()) service.resetSmsReceiver();
+                });
+            } else {
+                SettingSaver.PERMISSION_SMS.set(false);
+                MainAccessibilityService service = MainApplication.getInstance().getService();
+                if (service != null) service.cancelSmsReceiver();
+            }
+        });
+        binding.smsSwitch.setChecked(SettingSaver.PERMISSION_SMS.get());
+
 
         // 手势轨迹
         binding.showTouchSwitch.setOnSwitchClickListener(v -> SettingSaver.TASK_GESTURE_TRACE.set(binding.showTouchSwitch.isChecked()));

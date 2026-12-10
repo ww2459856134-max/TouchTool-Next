@@ -140,6 +140,8 @@ import top.bogey.touch_tool.bean.action.start.NetworkStartAction;
 import top.bogey.touch_tool.bean.action.start.NotificationStartAction;
 import top.bogey.touch_tool.bean.action.start.OutCallStartAction;
 import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
+import top.bogey.touch_tool.bean.action.start.InterfaceStartAction;
+import top.bogey.touch_tool.bean.action.start.SmsStartAction;
 import top.bogey.touch_tool.bean.action.start.ReceivedShareStartAction;
 import top.bogey.touch_tool.bean.action.start.ScreenStartAction;
 import top.bogey.touch_tool.bean.action.start.TimeStartAction;
@@ -223,6 +225,8 @@ public class ActionInfo {
     private final static ActionInfo BROADCAST_START_INFO = new ActionInfo(ActionType.BROADCAST_START, BroadcastStartAction.class, R.drawable.icon_share, R.string.broadcast_start_action, R.string.broadcast_start_action_desc, 0, NormalActionCard.class);
     private final static ActionInfo OUT_CALL_START_INFO = new ActionInfo(ActionType.OUT_CALL_START, OutCallStartAction.class, R.drawable.icon_autoplay, R.string.out_call_start_action, R.string.out_call_start_action_desc, 0, DynamicParamsActionCard.class);
     private final static ActionInfo FILE_CHANGE_START_INFO = new ActionInfo(ActionType.FILE_CHANGE_START, FileChangeStartAction.class, R.drawable.icon_folder, R.string.file_change_start_action, R.string.file_change_start_action_desc, 0, NormalActionCard.class);
+    private final static ActionInfo INTERFACE_START_INFO = new ActionInfo(ActionType.INTERFACE_START, InterfaceStartAction.class, R.drawable.icon_text_fields, R.string.interface_start_action, R.string.interface_start_action_desc, 0, NormalActionCard.class);
+    private final static ActionInfo SMS_START_INFO = new ActionInfo(ActionType.SMS_START, SmsStartAction.class, R.drawable.icon_sms, R.string.sms_start_action, R.string.sms_start_action_desc, 0, NormalActionCard.class);
 
     // 自定义动作
     private final static ActionInfo CUSTOM_START_INFO = new ActionInfo(ActionType.CUSTOM_START, CustomStartAction.class, R.drawable.icon_output, R.string.custom_start_action, R.string.custom_start_action_desc, 0, CustomActionCard.class);
@@ -471,6 +475,8 @@ public class ActionInfo {
             case BROADCAST_START -> BROADCAST_START_INFO;
             case OUT_CALL_START -> OUT_CALL_START_INFO;
             case FILE_CHANGE_START -> FILE_CHANGE_START_INFO;
+            case INTERFACE_START -> INTERFACE_START_INFO;
+            case SMS_START -> SMS_START_INFO;
 
             case CUSTOM_START -> CUSTOM_START_INFO;
             case CUSTOM_END -> CUSTOM_END_INFO;
