@@ -161,6 +161,7 @@ public abstract class PinView extends FrameLayout implements PinListener {
                         widgetBox.addView(widget);
                     } catch (Exception e) {
                         AppLog.d("针脚", "refreshPin: " + info);
+                        top.bogey.touch_tool.utils.DevDiag.log("pinwidget", "inflate FAILED: " + e);
                         AppLog.e(e);
                     }
                 }

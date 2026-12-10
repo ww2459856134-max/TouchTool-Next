@@ -64,6 +64,7 @@ public class PinWidgetString extends PinWidget<PinString> {
 
     @SuppressLint("SetTextI18n")
     private void insertVariable() {
+        top.bogey.touch_tool.utils.DevDiag.log("pinstring", "insertVariable clicked, task=" + card.getTask().getTitle());
         new SelectVariableDialog(getContext(), card.getTask(), name -> {
             if (name == null || name.isEmpty()) return;
             String old = binding.editText.getText() == null ? "" : binding.editText.getText().toString();
@@ -186,6 +187,23 @@ public class PinWidgetString extends PinWidget<PinString> {
 
         binding.editText.setCustomSelectionActionModeCallback(callback);
         binding.editText.setCustomInsertionActionModeCallback(callback);
+
+        // 渲染诊断：布局完成后把按钮的真实可见性与几何尺寸写入诊断日志
+        binding.getRoot().post(() -> {
+            try {
+                top.bogey.touch_tool.utils.DevDiag.log("pinstring",
+                        "subType=" + pinBase.getSubType()
+                                + " edit=" + binding.editText.getWidth() + "x" + binding.editText.getHeight()
+                                + " pick=[vis=" + (binding.pickButton.getVisibility() == VISIBLE)
+                                + " " + binding.pickButton.getWidth() + "x" + binding.pickButton.getHeight()
+                                + " parent=" + (binding.pickButton.getParent() != null) + "]"
+                                + " var=[vis=" + (binding.varButton.getVisibility() == VISIBLE)
+                                + " " + binding.varButton.getWidth() + "x" + binding.varButton.getHeight() + "]"
+                                + " startIcon=" + (binding.editBox.getStartIconDrawable() != null)
+                                + " widgetRoot=" + binding.getRoot().getWidth() + "x" + binding.getRoot().getHeight());
+            } catch (Throwable ignored) {
+            }
+        });
 
         switch (pinBase.getSubType()) {
             case URL -> {
