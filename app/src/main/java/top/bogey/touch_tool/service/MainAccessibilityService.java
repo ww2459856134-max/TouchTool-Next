@@ -142,8 +142,7 @@ public class MainAccessibilityService extends AccessibilityService {
             if (windowBuilder.length() == 0) {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
                 if (root != null) {
-                    collectNodeCounter = 0;
-                    collectNodeText(root, windowBuilder, 0);
+                    collectNodeText(root, windowBuilder);
                 }
             }
             if (windowBuilder.length() > 0) {
@@ -163,6 +162,17 @@ public class MainAccessibilityService extends AccessibilityService {
             if (windowPackage != null && taskInfoSummary.isLauncherApp(windowPackage)) {
                 taskInfoSummary.enterLauncher(windowPackage);
             }
+            // 窗口集合变化也采集界面文本（部分手势回桌面只发该事件）
+            if (windowPackage != null) {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null) {
+                    StringBuilder windowsBuilder = new StringBuilder();
+                    collectNodeText(root, windowsBuilder);
+                    if (windowsBuilder.length() > 0) {
+                        taskInfoSummary.setUiEventInfo(windowPackage, null, windowsBuilder.toString());
+                    }
+                }
+            }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
             // 界面内容变化：先取事件自带文本；多数应用该文本为空，则遍历当前界面节点树采集
             // （全局节流在 TaskInfoSummary，遍历深度/数量有上限防卡顿）
@@ -175,8 +185,7 @@ public class MainAccessibilityService extends AccessibilityService {
             if (contentBuilder.length() == 0) {
                 AccessibilityNodeInfo root = getRootInActiveWindow();
                 if (root != null) {
-                    collectNodeCounter = 0;
-                    collectNodeText(root, contentBuilder, 0);
+                    collectNodeText(root, contentBuilder);
                 }
             }
             if (contentBuilder.length() == 0) return;
@@ -218,18 +227,31 @@ public class MainAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** 深度优先采集节点文本与内容描述，深度与节点数有上限，防止大界面遍历卡顿 */
-    private int collectNodeCounter = 0;
-
-    private void collectNodeText(AccessibilityNodeInfo node, StringBuilder builder, int depth) {
-        if (node == null || depth > 10 || collectNodeCounter > 400) return;
-        collectNodeCounter++;
-        CharSequence text = node.getText();
-        if (text != null && text.length() > 0) builder.append(text).append('\n');
-        CharSequence desc = node.getContentDescription();
-        if (desc != null && desc.length() > 0) builder.append(desc).append('\n');
-        for (int i = 0; i < node.getChildCount(); i++) {
-            collectNodeText(node.getChild(i), builder, depth + 1);
+    /** 广度优先采集节点文本与内容描述：桌面等深层界面（层级>10）文字也能采到；
+     *  节点数与深度有上限防卡顿（上限参考控件识别的全量遍历，节流在 TaskInfoSummary） */
+    private void collectNodeText(AccessibilityNodeInfo root, StringBuilder builder) {
+        java.util.ArrayDeque<AccessibilityNodeInfo> queue = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
+        queue.add(root);
+        depths.add(0);
+        int count = 0;
+        while (!queue.isEmpty() && count < 1200) {
+            AccessibilityNodeInfo node = queue.poll();
+            int depth = depths.poll();
+            if (node == null || depth > 30) continue;
+            count++;
+            CharSequence text = node.getText();
+            if (text != null && text.length() > 0) builder.append(text).append('\n');
+            CharSequence desc = node.getContentDescription();
+            if (desc != null && desc.length() > 0) builder.append(desc).append('\n');
+            int childCount = node.getChildCount();
+            for (int i = 0; i < childCount; i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) {
+                    queue.add(child);
+                    depths.add(depth + 1);
+                }
+            }
         }
     }
 
