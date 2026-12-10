@@ -578,8 +578,8 @@ public class TaskInfoSummary {
         return fileChangeInfo;
     }
 
-    public void setFileChangeInfo(String path, int event, String oldPath) {
-        fileChangeInfo = new FileChangeInfo(path, event, oldPath);
+    public void setFileChangeInfo(String path, int event, String oldPath, boolean rename) {
+        fileChangeInfo = new FileChangeInfo(path, event, oldPath, rename);
         tryStartActions(FileChangeStartAction.class);
     }
 
@@ -644,7 +644,7 @@ public class TaskInfoSummary {
     public record BroadcastInfo(String action, String data, Map<String, String> extras) {
     }
 
-    public record FileChangeInfo(String path, int event, String oldPath) {
+    public record FileChangeInfo(String path, int event, String oldPath, boolean rename) {
     }
 
     public record ManualExecuteInfo(Task task, ManualStartAction action) {

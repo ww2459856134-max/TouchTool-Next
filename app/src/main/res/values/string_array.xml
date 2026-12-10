@@ -98,6 +98,7 @@
         <item>修改</item>
         <item>创建</item>
         <item>删除</item>
+        <item>重命名</item>
     </string-array>
 
     <string-array name="find_node_type">

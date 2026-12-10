@@ -24,6 +24,11 @@ public class FileChangeStartAction extends StartAction {
     // 重命名追踪：MOVED_FROM 记录原路径，MOVED_TO 时取出作为旧文件路径
     private static final Map<String, String> renameFromMap = new HashMap<>();
 
+    // 重命名配对等待：MOVED_FROM 先挂起，配对成功→重命名；超时未配对→按删除触发
+    private static final Map<String, Runnable> pendingRenameMap = new HashMap<>();
+    private static final long RENAME_PAIR_TIMEOUT_MS = 400;
+    private static final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
     private final transient Pin pathPin = new NotLinkAblePin(new PinSingleLineString(), R.string.file_change_start_action_path);
     private final transient Pin eventPin = new NotLinkAblePin(new PinSingleSelect(R.array.file_change_events), R.string.file_change_start_action_event);
     private final transient Pin changedPathPin = new Pin(new PinString(), R.string.file_change_start_action_changed_path, true);
@@ -54,7 +59,8 @@ public class FileChangeStartAction extends StartAction {
 
         changedPathPin.getValue(PinString.class).setValue(path);
         int category = categoryOf(info.event());
-        eventTypePin.getValue(PinString.class).setValue(category == 1 ? "修改" : category == 2 ? "创建" : category == 3 ? "删除" : "");
+        if (info.rename()) category = 4;
+        eventTypePin.getValue(PinString.class).setValue(category == 1 ? "修改" : category == 2 ? "创建" : category == 3 ? "删除" : category == 4 ? "重命名" : "");
         fileNamePin.getValue(PinString.class).setValue(file.getName());
         String parent = file.getParent();
         parentPathPin.getValue(PinString.class).setValue(parent == null ? "" : parent);
@@ -76,6 +82,7 @@ public class FileChangeStartAction extends StartAction {
         if (!changedPath.equals(watchPath) && !changedPath.startsWith(watchPath + "/") && !watchPath.startsWith(changedPath + "/")) return false;
 
         int category = categoryOf(info.event());
+        if (info.rename()) category = 4;
         if (category == 0) return false;
         int index = eventPin.getValue(PinSingleSelect.class).getIndex();
         if (index <= 0) return true; // 任何变更
@@ -103,13 +110,44 @@ public class FileChangeStartAction extends StartAction {
         }
     }
 
-    /** MOVED_TO 时取出同目录最近一次改名前的原路径，取完即清 */
-    public static String consumeRenameFrom(String newPath) {
-        synchronized (renameFromMap) {
-            String parent = new File(newPath).getParent();
-            if (parent == null) return null;
-            return renameFromMap.remove(parent);
+    /**
+     * MOVED_FROM 入口：挂起等待配对，超时未等到 MOVED_TO 则按「删除」触发
+     */
+    public static void handleMovedFrom(String oldPath) {
+        String parent = new File(oldPath).getParent();
+        Runnable pending = new Runnable() {
+            @Override
+            public void run() {
+                synchronized (pendingRenameMap) {
+                    if (pendingRenameMap.remove(parent) != this) return; // 已被 MOVED_TO 消费，跳过
+                }
+                synchronized (renameFromMap) {
+                    renameFromMap.remove(parent);
+                }
+                TaskInfoSummary.getInstance().setFileChangeInfo(oldPath, FileObserver.DELETE, oldPath, false);
+            }
+        };
+        synchronized (pendingRenameMap) {
+            Runnable old = pendingRenameMap.put(parent, pending);
+            if (old != null) mainHandler.removeCallbacks(old);
         }
+        mainHandler.postDelayed(pending, RENAME_PAIR_TIMEOUT_MS);
+    }
+
+    /**
+     * MOVED_TO 入口：取出同目录最近一次改名前的原路径，配对成功返回旧路径（重命名）
+     */
+    public static String handleMovedTo(String newPath) {
+        String parent = new File(newPath).getParent();
+        synchronized (pendingRenameMap) {
+            Runnable pending = parent == null ? null : pendingRenameMap.remove(parent);
+            if (pending != null) mainHandler.removeCallbacks(pending);
+        }
+        String old = null;
+        synchronized (renameFromMap) {
+            if (parent != null) old = renameFromMap.remove(parent);
+        }
+        return old;
     }
 
     /** 删除事件时清理该目录的追踪记录，防串扰 */
