@@ -261,6 +261,7 @@
         <item>原图</item>
         <item>两倍</item>
         <item>四倍</item>
+        <item>特征点</item>
     </string-array>
 
     <string-array name="picker_node_type">

@@ -357,6 +357,8 @@ public class DisplayUtil {
 
     public static native MatchResult nativeMatchTemplate(Bitmap bitmap, Bitmap template, int speed, boolean canny);
 
+    public static native MatchResult nativeMatchFeature(Bitmap bitmap, Bitmap template);
+
     // 缩放选项第 4 项「特征点」：走 ORB 特征点匹配，对缩放/旋转/轻微形变鲁棒
     public static final int FEATURE_MATCH_SPEED = 3;
 
@@ -387,6 +389,15 @@ public class DisplayUtil {
             bitmap = safeClipBitmap(bitmap, area.left, area.top, area.width(), area.height());
             tmp = bitmap;
             if (bitmap == null) return null;
+        }
+
+        // 特征点匹配（ORB）：不参与降采样加速与 Canny，引擎内自带尺度和旋转鲁棒性
+        if (speed == FEATURE_MATCH_SPEED) {
+            MatchResult matchResult = nativeMatchFeature(bitmap, template);
+            if (tmp != null) tmp.recycle();
+            if (matchResult == null || matchResult.value * 100 < similarity) return null;
+            matchResult.area.offset(area.left, area.top);
+            return matchResult;
         }
 
         MatchResult matchResult = nativeMatchTemplate(bitmap, template, (int) Math.pow(2, speed), canny);

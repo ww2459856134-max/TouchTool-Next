@@ -146,6 +146,29 @@ struct OcrRecInput {
     int bottom;
 };
 
+// 对指定区域做一次精确匹配（可带 Canny 预处理），返回原图坐标系下的最佳命中
+struct BestMatch {
+    double score;
+    int x, y, w, h;
+};
+
+static BestMatch matchRegionValue(const Mat &src, const Mat &tmp, bool canny) {
+    Mat a = src.clone();
+    Mat b = tmp.clone();
+    if (canny) {
+        cvtColor(a, a, COLOR_BGR2GRAY);
+        cvtColor(b, b, COLOR_BGR2GRAY);
+        Canny(a, a, 50, 150);
+        Canny(b, b, 50, 150);
+    }
+    Mat result;
+    matchTemplate(a, b, result, TM_CCOEFF_NORMED);
+    double minValue = 0, maxValue = 0;
+    Point minLoc, maxLoc;
+    minMaxLoc(result, &minValue, &maxValue, &minLoc, &maxLoc);
+    return {maxValue, maxLoc.x, maxLoc.y, b.cols, b.rows};
+}
+
 extern "C" JNIEXPORT jobject JNICALL
 Java_top_bogey_touch_1tool_utils_DisplayUtil_nativeMatchTemplate(JNIEnv *env, jclass clazz, jobject bitmap, jobject temp, jint speed, jboolean canny) {
     int scale = speed;
@@ -156,24 +179,188 @@ Java_top_bogey_touch_1tool_utils_DisplayUtil_nativeMatchTemplate(JNIEnv *env, jc
         return createMatchResult(env, 0, 0, 0, 0, 0);
     }
 
-    downsampleIfNeeded(src, tmp, scale);
+    // 两阶段匹配（加速档专用）：降采样粗定位 + 原图邻域精匹配，
+    // 保留加速档的速度，同时把命中坐标恢复到像素级精度
+    if (scale > 1) {
+        Mat srcSmall, tmpSmall;
+        double factor = 1.0 / scale;
+        resize(src, srcSmall, Size(), factor, factor, INTER_AREA);
+        resize(tmp, tmpSmall, Size(), factor, factor, INTER_AREA);
 
-    if (canny) {
-        cvtColor(src, src, COLOR_BGR2GRAY);
-        cvtColor(tmp, tmp, COLOR_BGR2GRAY);
-        Canny(src, src, 50, 150);
-        Canny(tmp, tmp, 50, 150);
+        if (canny) {
+            cvtColor(srcSmall, srcSmall, COLOR_BGR2GRAY);
+            cvtColor(tmpSmall, tmpSmall, COLOR_BGR2GRAY);
+            Canny(srcSmall, srcSmall, 50, 150);
+            Canny(tmpSmall, tmpSmall, 50, 150);
+        }
+
+        Mat coarse;
+        matchTemplate(srcSmall, tmpSmall, coarse, TM_CCOEFF_NORMED);
+        double cMin = 0, cMax = 0;
+        Point cMinLoc, cMaxLoc;
+        minMaxLoc(coarse, &cMin, &cMax, &cMinLoc, &cMaxLoc);
+        coarse.release();
+        srcSmall.release();
+        tmpSmall.release();
+
+        int cx = cMaxLoc.x * scale;
+        int cy = cMaxLoc.y * scale;
+        int tw = tmp.cols;
+        int th = tmp.rows;
+        // 粗匹配有 ±scale 像素的不确定性，外扩两倍冗余后夹回图片边界
+        int margin = scale * 2;
+        int x0 = max(0, cx - margin);
+        int y0 = max(0, cy - margin);
+        int x1 = min(src.cols, cx + tw + margin);
+        int y1 = min(src.rows, cy + th + margin);
+
+        if (x1 - x0 >= tw && y1 - y0 >= th) {
+            Mat roiSrc = src(Rect(x0, y0, x1 - x0, y1 - y0)).clone();
+            Mat roiTmp = tmp.clone();
+            if (canny) {
+                cvtColor(roiSrc, roiSrc, COLOR_BGR2GRAY);
+                cvtColor(roiTmp, roiTmp, COLOR_BGR2GRAY);
+                Canny(roiSrc, roiSrc, 50, 150);
+                Canny(roiTmp, roiTmp, 50, 150);
+            }
+            Mat fine;
+            matchTemplate(roiSrc, roiTmp, fine, TM_CCOEFF_NORMED);
+            double fMin = 0, fMax = 0;
+            Point fMinLoc, fMaxLoc;
+            minMaxLoc(fine, &fMin, &fMax, &fMinLoc, &fMaxLoc);
+            fine.release();
+            roiSrc.release();
+            roiTmp.release();
+
+            // 精匹配结果即为最终结果（相似度取原图尺度，更真实）
+            return createMatchResult(env, fMax, fMaxLoc.x + x0, fMaxLoc.y + y0, tw, th);
+        }
+
+        // 邻域异常（理论上不会走到）退回粗匹配结果
+        return createMatchResult(env, cMax, cx, cy, tw, th);
     }
 
-    Mat result;
-    matchTemplate(src, tmp, result, TM_CCOEFF_NORMED);
+    // 金字塔粗筛（原图模式提速）：先在 1/K 缩小图上粗筛候选点，再回原图逐一精匹配；
+    // 无候选或小图场景直接回退全图精确匹配，保证结果与直接全图匹配一致
+    int K = 8;
+    if (tmp.cols / K < 12 || tmp.rows / K < 12) K = 4;
+    if (tmp.cols / K < 12 || tmp.rows / K < 12) K = 0;
+    if (src.cols * src.rows < 400 * 400) K = 0;
 
-    double minValue, maxValue;
+    if (K > 0) {
+        Mat srcSmall, tmpSmall;
+        resize(src, srcSmall, Size(), 1.0 / K, 1.0 / K, INTER_AREA);
+        resize(tmp, tmpSmall, Size(), 1.0 / K, 1.0 / K, INTER_AREA);
+
+        Mat coarse;
+        matchTemplate(srcSmall, tmpSmall, coarse, TM_CCOEFF_NORMED);
+
+        struct Candidate { Point loc; float score; };
+        vector<Candidate> all;
+        for (int i = 0; i < coarse.rows; ++i) {
+            auto *rowPtr = coarse.ptr<float>(i);
+            for (int j = 0; j < coarse.cols; ++j) {
+                if (rowPtr[j] >= 0.4f) all.push_back({Point(j, i), rowPtr[j]});
+            }
+        }
+
+        // 按分数降序做 NMS（抑制半径取小模板的一半），最多留 8 个候选
+        sort(all.begin(), all.end(), [](const Candidate &a, const Candidate &b) { return a.score > b.score; });
+        int radius = max(2, min(tmpSmall.cols, tmpSmall.rows) / 2);
+        vector<Candidate> kept;
+        for (const auto &c : all) {
+            bool suppressed = false;
+            for (const auto &k : kept) {
+                if (abs(k.loc.x - c.loc.x) < radius && abs(k.loc.y - c.loc.y) < radius) { suppressed = true; break; }
+            }
+            if (!suppressed) kept.push_back(c);
+            if (kept.size() >= 8) break;
+        }
+
+        if (!kept.empty()) {
+            BestMatch best{-1.0, 0, 0, tmp.cols, tmp.rows};
+            for (const auto &c : kept) {
+                int cx = c.loc.x * K;
+                int cy = c.loc.y * K;
+                int margin = K;
+                int x0 = max(0, cx - margin);
+                int y0 = max(0, cy - margin);
+                int x1 = min(src.cols, cx + tmp.cols + margin);
+                int y1 = min(src.rows, cy + tmp.rows + margin);
+                if (x1 - x0 < tmp.cols || y1 - y0 < tmp.rows) continue;
+                BestMatch r = matchRegionValue(src(Rect(x0, y0, x1 - x0, y1 - y0)), tmp, canny);
+                r.x += x0;
+                r.y += y0;
+                if (r.score > best.score) best = r;
+            }
+            if (best.score >= 0) {
+                return createMatchResult(env, best.score, best.x, best.y, best.w, best.h);
+            }
+        }
+        // 粗筛无候选：回退全图精确匹配
+    }
+
+    BestMatch best = matchRegionValue(src, tmp, canny);
+    return createMatchResult(env, best.score, best.x, best.y, best.w, best.h);
+}
+
+// ORB 特征点匹配：对缩放、旋转、轻微形变鲁棒，用于会变形的目标；
+// 相似度用「投影回原图后的相关匹配」计算，与像素匹配的分数量纲一致
+extern "C" JNIEXPORT jobject JNICALL
+Java_top_bogey_touch_1tool_utils_DisplayUtil_nativeMatchFeature(JNIEnv *env, jclass clazz, jobject bitmap, jobject temp) {
+    Mat src = bitmap_to_cv_mat(env, bitmap);
+    Mat tmp = bitmap_to_cv_mat(env, temp);
+    if (src.empty() || tmp.empty() || tmp.cols > src.cols || tmp.rows > src.rows || tmp.cols < 24 || tmp.rows < 24) {
+        return createMatchResult(env, 0, 0, 0, 0, 0);
+    }
+
+    cvtColor(src, src, COLOR_BGR2GRAY);
+    cvtColor(tmp, tmp, COLOR_BGR2GRAY);
+
+    Ptr<ORB> orb = ORB::create(1000, 1.2f, 8, 31, 0, 2, ORB::HARRIS_SCORE, 31, 20);
+    vector<KeyPoint> srcKps, tmpKps;
+    Mat srcDesc, tmpDesc;
+    orb->detectAndCompute(src, noArray(), srcKps, srcDesc);
+    orb->detectAndCompute(tmp, noArray(), tmpKps, tmpDesc);
+    if (srcKps.size() < 8 || tmpKps.size() < 8) return createMatchResult(env, 0, 0, 0, 0, 0);
+
+    BFMatcher matcher(NORM_HAMMING);
+    vector<vector<DMatch>> knn;
+    matcher.knnMatch(tmpDesc, srcDesc, knn, 2);
+    vector<DMatch> good;
+    for (const auto &m: knn) {
+        if (m.size() == 2 && m[0].distance < 0.75f * m[1].distance) good.push_back(m[0]);
+    }
+    if (good.size() < 6) return createMatchResult(env, 0, 0, 0, 0, 0);
+
+    vector<Point2f> ptsTmp, ptsSrc;
+    for (const auto &m: good) {
+        ptsTmp.push_back(tmpKps[m.queryIdx].pt);
+        ptsSrc.push_back(srcKps[m.trainIdx].pt);
+    }
+    Mat H = findHomography(ptsTmp, ptsSrc, RANSAC, 5.0);
+    if (H.empty()) return createMatchResult(env, 0, 0, 0, 0, 0);
+
+    // 模板四角映射回原图，得到目标包围盒
+    vector<Point2f> corners = {
+            Point2f(0, 0), Point2f((float) tmp.cols, 0),
+            Point2f((float) tmp.cols, (float) tmp.rows), Point2f(0, (float) tmp.rows)
+    };
+    vector<Point2f> mapped;
+    perspectiveTransform(corners, mapped, H);
+    Rect box = boundingRect(mapped);
+    box &= Rect(0, 0, src.cols, src.rows);
+    if (box.width < 8 || box.height < 8) return createMatchResult(env, 0, 0, 0, 0, 0);
+
+    // 模板按单应性投影到原图，与覆盖区域做一次相关匹配得到真实相似度
+    Mat warped;
+    warpPerspective(tmp, warped, H, Size(src.cols, src.rows));
+    Mat result;
+    matchTemplate(src(box), warped(box), result, TM_CCOEFF_NORMED);
+    double minValue = 0, maxValue = 0;
     Point minLoc, maxLoc;
     minMaxLoc(result, &minValue, &maxValue, &minLoc, &maxLoc);
-
-    jobject matchResult = createMatchResult(env, maxValue, maxLoc.x * scale, maxLoc.y * scale, tmp.cols * scale, tmp.rows * scale);
-    return matchResult;
+    return createMatchResult(env, maxValue, box.x, box.y, box.width, box.height);
 }
 
 extern "C" JNIEXPORT jobject JNICALL
