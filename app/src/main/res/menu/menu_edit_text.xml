@@ -12,4 +12,14 @@
         android:title="@string/pin_string_insert_variable"
         app:showAsAction="always" />
 
+    <item
+        android:id="@+id/insertNodeText"
+        android:title="@string/pin_string_insert_node_text"
+        app:showAsAction="always" />
+
+    <item
+        android:id="@+id/insertNodeId"
+        android:title="@string/pin_string_insert_node_id"
+        app:showAsAction="always" />
+
 </menu>

@@ -63,6 +63,12 @@ public final class CanvasInlineEditor$startEdit$editor$1$actionModeCb$1 implemen
             }).show();
             return true;
         }
+        if (item.getItemId() == R.id.insertNodeText) {
+            return pickNodeInsert(new String[]{"text", "desc"});
+        }
+        if (item.getItemId() == R.id.insertNodeId) {
+            return pickNodeInsert(new String[]{"id"});
+        }
         if (item.getItemId() != R.id.fullScreen) {
             return false;
         }
@@ -78,5 +84,28 @@ public final class CanvasInlineEditor$startEdit$editor$1$actionModeCb$1 implemen
         if (canvasInlineEditor.editText == inlineEditText) {
             inlineEditText.setText(str);
         }
+    }
+
+    /** 控件一键导入：选节点后把指定字段（text/desc/id）插入光标处 */
+    private boolean pickNodeInsert(String[] fields) {
+        Context context = this.$context;
+        CanvasInlineEditor.InlineEditText edit = this.$this_apply;
+        new top.bogey.touch_tool.ui.blueprint.picker.NodePicker(context, result -> {
+            if (result == null) return;
+            String insert = null;
+            for (String field : fields) {
+                if ("text".equals(field) && result.text != null && !result.text.isEmpty()) insert = result.text;
+                else if ("desc".equals(field) && insert == null && result.desc != null && !result.desc.isEmpty()) insert = result.desc;
+                else if ("id".equals(field) && result.id != null && !result.id.isEmpty()) insert = result.id;
+                if (insert != null) break;
+            }
+            if (insert == null) return;
+            android.text.Editable text = edit.getText();
+            if (text == null) return;
+            int start = edit.getSelectionStart();
+            if (start < 0 || start > text.length()) start = text.length();
+            text.insert(start, insert);
+        }, "").show();
+        return true;
     }
 }

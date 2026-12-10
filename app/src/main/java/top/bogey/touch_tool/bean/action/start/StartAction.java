@@ -36,6 +36,11 @@ public abstract class StartAction extends Action {
         return true;
     }
 
+    /** 带任务上下文的就绪判断：默认同 ready()，需要任务内插值等场景时覆写 */
+    public boolean ready(top.bogey.touch_tool.bean.task.Task task) {
+        return ready();
+    }
+
     public boolean stop(TaskRunnable runnable) {
         if (checking) return false;
         checking = true;

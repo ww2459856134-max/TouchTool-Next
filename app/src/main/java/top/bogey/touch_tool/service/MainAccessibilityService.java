@@ -141,19 +141,21 @@ public class MainAccessibilityService extends AccessibilityService {
                 for (CharSequence cs : event.getText()) windowBuilder.append(cs).append('\n');
             }
             String windowIds = null;
+            java.util.List<top.bogey.touch_tool.service.TaskInfoSummary.UiLineInfo> windowLines = null;
             if (windowBuilder.length() == 0) {
                 // 空闲零开销：不存在界面内容触发任务时跳过树遍历
                 if (hasInterfaceTasks()) {
                     AccessibilityNodeInfo root = getRootInActiveWindow();
                     if (root != null) {
                         StringBuilder idBuilder = new StringBuilder();
-                        collectNodeText(root, windowBuilder, idBuilder);
+                        windowLines = new java.util.ArrayList<>();
+                        collectNodeText(root, windowBuilder, idBuilder, windowLines);
                         windowIds = idBuilder.toString();
                     }
                 }
             }
             if (windowBuilder.length() > 0) {
-                taskInfoSummary.setUiEventInfo(packageName, className, windowBuilder.toString(), windowIds);
+                taskInfoSummary.setUiEventInfo(packageName, className, windowBuilder.toString(), windowIds, windowLines);
             }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // 部分桌面切回桌面不发窗口状态变化事件，按激活窗口兜底
@@ -175,9 +177,10 @@ public class MainAccessibilityService extends AccessibilityService {
                 if (root != null) {
                     StringBuilder windowsBuilder = new StringBuilder();
                     StringBuilder idBuilder = new StringBuilder();
-                    collectNodeText(root, windowsBuilder, idBuilder);
+                    java.util.List<top.bogey.touch_tool.service.TaskInfoSummary.UiLineInfo> windowsLines = new java.util.ArrayList<>();
+                    collectNodeText(root, windowsBuilder, idBuilder, windowsLines);
                     if (windowsBuilder.length() > 0) {
-                        taskInfoSummary.setUiEventInfo(windowPackage, null, windowsBuilder.toString(), idBuilder.toString());
+                        taskInfoSummary.setUiEventInfo(windowPackage, null, windowsBuilder.toString(), idBuilder.toString(), windowsLines);
                     }
                 }
             }
@@ -188,6 +191,7 @@ public class MainAccessibilityService extends AccessibilityService {
             List<CharSequence> contentTexts = event.getText();
             StringBuilder contentBuilder = new StringBuilder();
             String contentIds = null;
+            java.util.List<top.bogey.touch_tool.service.TaskInfoSummary.UiLineInfo> contentLines = null;
             if (contentTexts != null) {
                 for (CharSequence cs : contentTexts) contentBuilder.append(cs).append('\n');
             }
@@ -197,13 +201,14 @@ public class MainAccessibilityService extends AccessibilityService {
                     AccessibilityNodeInfo root = getRootInActiveWindow();
                     if (root != null) {
                         StringBuilder idBuilder = new StringBuilder();
-                        collectNodeText(root, contentBuilder, idBuilder);
+                        contentLines = new java.util.ArrayList<>();
+                        collectNodeText(root, contentBuilder, idBuilder, contentLines);
                         contentIds = idBuilder.toString();
                     }
                 }
             }
             if (contentBuilder.length() == 0) return;
-            taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString(), contentIds);
+            taskInfoSummary.setUiEventInfo(packageName, className, contentBuilder.toString(), contentIds, contentLines);
         } else if (eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             if (packageName == null || className == null) return;
             Map<String, String> content = new HashMap<>();
@@ -248,7 +253,7 @@ public class MainAccessibilityService extends AccessibilityService {
 
     /** 广度优先采集节点文本与内容描述：桌面等深层界面（层级>10）文字也能采到；
      *  节点数与深度有上限防卡顿（上限参考控件识别的全量遍历，节流在 TaskInfoSummary） */
-    private void collectNodeText(AccessibilityNodeInfo root, StringBuilder builder, StringBuilder idBuilder) {
+    private void collectNodeText(AccessibilityNodeInfo root, StringBuilder builder, StringBuilder idBuilder, java.util.List<top.bogey.touch_tool.service.TaskInfoSummary.UiLineInfo> lines) {
         java.util.ArrayDeque<AccessibilityNodeInfo> queue = new java.util.ArrayDeque<>();
         java.util.ArrayDeque<Integer> depths = new java.util.ArrayDeque<>();
         queue.add(root);
@@ -266,6 +271,12 @@ public class MainAccessibilityService extends AccessibilityService {
             if (idBuilder != null) {
                 String id = node.getViewIdResourceName();
                 if (id != null && !id.isEmpty()) idBuilder.append(id).append('\n');
+            }
+            if (lines != null && (text != null && text.length() > 0 || desc != null && desc.length() > 0)) {
+                android.graphics.Rect bounds = new android.graphics.Rect();
+                node.getBoundsInScreen(bounds);
+                String lineText = text != null && text.length() > 0 ? text.toString() : desc.toString();
+                lines.add(new top.bogey.touch_tool.service.TaskInfoSummary.UiLineInfo(lineText, bounds));
             }
             int childCount = node.getChildCount();
             for (int i = 0; i < childCount; i++) {

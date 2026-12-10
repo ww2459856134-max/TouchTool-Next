@@ -372,7 +372,7 @@ public class TaskInfoSummary {
         for (Task task : TaskSaver.getInstance().getTasks(clazz)) {
             for (Action action : task.getActions(clazz)) {
                 StartAction startAction = (StartAction) action;
-                if (startAction.isEnable() && startAction.ready()) service.runTask(task, startAction);
+                if (startAction.isEnable() && startAction.ready(task)) service.runTask(task, startAction);
             }
         }
     }
@@ -595,11 +595,11 @@ public class TaskInfoSummary {
         return uiEventInfo;
     }
 
-    public void setUiEventInfo(String packageName, String className, String text, String ids) {
+    public void setUiEventInfo(String packageName, String className, String text, String ids, java.util.List<UiLineInfo> lines) {
         long now = System.currentTimeMillis();
         if (now - lastUiEventTs < 150) return;
         lastUiEventTs = now;
-        uiEventInfo = new UiEventInfo(packageName, className, text, ids);
+        uiEventInfo = new UiEventInfo(packageName, className, text, ids, lines);
         // 诊断：任务里存在界面内容触发卡时记录采集样本，最多 10 秒一条防刷盘
         if (!TaskSaver.getInstance().getTasks(InterfaceStartAction.class).isEmpty() && now - lastUiDiagTs >= 10000) {
             lastUiDiagTs = now;
@@ -622,7 +622,11 @@ public class TaskInfoSummary {
         tryStartActions(SmsStartAction.class);
     }
 
-    public record UiEventInfo(String packageName, String className, String text, String ids) {
+    /** 单条界面文本及其屏幕位置（供区域限定匹配） */
+    public record UiLineInfo(String text, android.graphics.Rect bounds) {
+    }
+
+    public record UiEventInfo(String packageName, String className, String text, String ids, java.util.List<UiLineInfo> lines) {
     }
 
     public record SmsInfo(String sender, String content) {

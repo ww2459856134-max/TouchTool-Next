@@ -90,6 +90,8 @@
     <string name="file_change_start_action_old_path">旧文件路径</string>
     <string name="file_change_start_action_trigger_time">触发时间</string>
 
+    <string name="pin_string_insert_node_text">插入控件文本</string>
+    <string name="pin_string_insert_node_id">插入控件ID</string>
     <string name="interface_start_action">界面内容时执行</string>
     <string name="interface_start_action_desc">指定应用的界面出现匹配文本时执行任务。匹配文本必填，支持 | 分隔多关键词任意命中；可选正则匹配、排除文本、控件ID过滤、最小触发间隔、仅触发一次。输出针脚给出触发应用、触发文本与界面类名</string>
     <string name="interface_start_action_app">筛选应用（可选）</string>
