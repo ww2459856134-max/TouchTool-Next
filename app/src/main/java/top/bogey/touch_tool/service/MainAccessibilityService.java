@@ -64,6 +64,8 @@ import top.bogey.touch_tool.bean.action.ActionType;
 import top.bogey.touch_tool.bean.action.start.BroadcastStartAction;
 import top.bogey.touch_tool.bean.action.start.StartAction;
 import top.bogey.touch_tool.bean.action.start.TimeStartAction;
+import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
+import android.os.FileObserver;
 import top.bogey.touch_tool.bean.other.log.LogInfo;
 import top.bogey.touch_tool.bean.other.log.NormalLog;
 import top.bogey.touch_tool.bean.save.log.LogSaver;
@@ -253,6 +255,7 @@ public class MainAccessibilityService extends AccessibilityService {
 
             resetAllAlarm();
             resetAllBroadcast();
+            resetAllFileWatchers();
             initTTS();
             SuperUser.getInstance().init(result -> {
             });
@@ -260,6 +263,7 @@ public class MainAccessibilityService extends AccessibilityService {
         } else {
             if (systemEventReceiver != null) systemEventReceiver.unregister();
             systemEventReceiver = null;
+            cancelAllFileWatchers();
 
             if (tts != null) tts.shutdown();
             tts = null;
@@ -632,6 +636,90 @@ public class MainAccessibilityService extends AccessibilityService {
     // 定时 ----------------------------------------------------------------------------- end
 
     // 广播 ----------------------------------------------------------------------------- start
+
+    // 文件监听 ----------------------------------------------------------------------------- start
+
+    private final Map<String, FileObserver> fileObservers = new HashMap<>();
+
+    private void resetAllFileWatchers() {
+        cancelAllFileWatchers();
+        for (Task task : TaskSaver.getInstance().getTasks(FileChangeStartAction.class)) {
+            replaceFileWatchers(task);
+        }
+    }
+
+    private void cancelAllFileWatchers() {
+        for (FileObserver observer : fileObservers.values()) {
+            observer.stopWatching();
+        }
+        fileObservers.clear();
+    }
+
+    public void cancelFileWatcher(Task task, FileChangeStartAction fileChangeStartAction) {
+        if (task == null || fileChangeStartAction == null) return;
+        String key = task.getId() + fileChangeStartAction.getId();
+        FileObserver observer = fileObservers.remove(key);
+        if (observer != null) observer.stopWatching();
+    }
+
+    @SuppressWarnings("deprecation")
+    public void addFileWatcher(Task task, FileChangeStartAction fileChangeStartAction) {
+        if (task == null || fileChangeStartAction == null) return;
+        if (!fileChangeStartAction.isEnable()) return;
+        if (!isEnabled()) return;
+        String watchPath = fileChangeStartAction.getPath();
+        if (watchPath == null || watchPath.isEmpty()) return;
+
+        String key = task.getId() + fileChangeStartAction.getId();
+        FileObserver oldObserver = fileObservers.remove(key);
+        if (oldObserver != null) oldObserver.stopWatching();
+
+        FileObserver observer = new FileObserver(watchPath, FileObserver.ALL_EVENTS) {
+            @Override
+            public void onEvent(int event, String path) {
+                String changedPath = path == null ? watchPath : new java.io.File(watchPath, path).getAbsolutePath();
+                TaskInfoSummary.getInstance().setFileChangeInfo(changedPath, event);
+            }
+        };
+        observer.startWatching();
+        fileObservers.put(key, observer);
+    }
+
+    public void replaceFileWatchers(Task task) {
+        if (task == null) return;
+        Task originTask = TaskSaver.getInstance().getOriginTask(task.getId());
+        List<Action> actions = task.getActions(FileChangeStartAction.class);
+
+        if (originTask != null) {
+            originTask.getActions(FileChangeStartAction.class).forEach(startAction -> {
+                FileChangeStartAction fileChangeStartAction = (FileChangeStartAction) startAction;
+                if (!fileChangeStartAction.isEnable()) return;
+
+                boolean isExist = false;
+                for (Action action : actions) {
+                    if (action.getId().equals(fileChangeStartAction.getId())) {
+                        isExist = true;
+                        break;
+                    }
+                }
+                if (!isExist) {
+                    cancelFileWatcher(task, fileChangeStartAction);
+                }
+            });
+        }
+
+        actions.forEach(startAction -> {
+            FileChangeStartAction fileChangeStartAction = (FileChangeStartAction) startAction;
+            if (fileChangeStartAction.isEnable()) {
+                cancelFileWatcher(task, fileChangeStartAction);
+                addFileWatcher(task, fileChangeStartAction);
+            } else {
+                cancelFileWatcher(task, fileChangeStartAction);
+            }
+        });
+    }
+
+    // 文件监听 ----------------------------------------------------------------------------- end
 
     private final Map<String, BroadcastReceiver> broadcastReceivers = new HashMap<>();
 

@@ -14,6 +14,7 @@ public enum ActionType {
     RECEIVED_SHARE_START,
     BROADCAST_START,
     OUT_CALL_START,
+    FILE_CHANGE_START,
     INNER_START,
 
     // 自定义相关

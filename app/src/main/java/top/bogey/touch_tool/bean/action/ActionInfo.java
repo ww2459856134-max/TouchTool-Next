@@ -139,6 +139,7 @@ import top.bogey.touch_tool.bean.action.start.ManualStartAction;
 import top.bogey.touch_tool.bean.action.start.NetworkStartAction;
 import top.bogey.touch_tool.bean.action.start.NotificationStartAction;
 import top.bogey.touch_tool.bean.action.start.OutCallStartAction;
+import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
 import top.bogey.touch_tool.bean.action.start.ReceivedShareStartAction;
 import top.bogey.touch_tool.bean.action.start.ScreenStartAction;
 import top.bogey.touch_tool.bean.action.start.TimeStartAction;
@@ -221,6 +222,7 @@ public class ActionInfo {
     private final static ActionInfo RECEIVED_SHARE_START_INFO = new ActionInfo(ActionType.RECEIVED_SHARE_START, ReceivedShareStartAction.class, R.drawable.icon_share, R.string.received_share_start_action, R.string.received_share_start_action_desc, 0, DynamicParamsActionCard.class);
     private final static ActionInfo BROADCAST_START_INFO = new ActionInfo(ActionType.BROADCAST_START, BroadcastStartAction.class, R.drawable.icon_share, R.string.broadcast_start_action, R.string.broadcast_start_action_desc, 0, NormalActionCard.class);
     private final static ActionInfo OUT_CALL_START_INFO = new ActionInfo(ActionType.OUT_CALL_START, OutCallStartAction.class, R.drawable.icon_autoplay, R.string.out_call_start_action, R.string.out_call_start_action_desc, 0, DynamicParamsActionCard.class);
+    private final static ActionInfo FILE_CHANGE_START_INFO = new ActionInfo(ActionType.FILE_CHANGE_START, FileChangeStartAction.class, R.drawable.icon_folder, R.string.file_change_start_action, R.string.file_change_start_action_desc, 0, NormalActionCard.class);
 
     // 自定义动作
     private final static ActionInfo CUSTOM_START_INFO = new ActionInfo(ActionType.CUSTOM_START, CustomStartAction.class, R.drawable.icon_output, R.string.custom_start_action, R.string.custom_start_action_desc, 0, CustomActionCard.class);
@@ -468,6 +470,7 @@ public class ActionInfo {
             case RECEIVED_SHARE_START -> RECEIVED_SHARE_START_INFO;
             case BROADCAST_START -> BROADCAST_START_INFO;
             case OUT_CALL_START -> OUT_CALL_START_INFO;
+            case FILE_CHANGE_START -> FILE_CHANGE_START_INFO;
 
             case CUSTOM_START -> CUSTOM_START_INFO;
             case CUSTOM_END -> CUSTOM_END_INFO;

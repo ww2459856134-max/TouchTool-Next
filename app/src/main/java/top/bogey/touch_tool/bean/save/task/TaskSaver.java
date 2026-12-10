@@ -274,6 +274,7 @@ public class TaskSaver {
         if (service != null) {
             service.replaceAlarm(task);
             service.replaceBroadcast(task);
+            service.replaceFileWatchers(task);
         }
     }
 
@@ -289,6 +290,7 @@ public class TaskSaver {
         if (service != null) {
             service.replaceAlarm(task);
             service.replaceBroadcast(task);
+            service.replaceFileWatchers(task);
         }
 
         LogSave logSave = LogSaver.getInstance().getLogSave(id);

@@ -93,6 +93,13 @@
         <item>已解锁</item>
     </string-array>
 
+    <string-array name="file_change_events">
+        <item>任何变更</item>
+        <item>修改</item>
+        <item>创建</item>
+        <item>删除</item>
+    </string-array>
+
     <string-array name="find_node_type">
         <item>身份</item>
         <item>文本</item>

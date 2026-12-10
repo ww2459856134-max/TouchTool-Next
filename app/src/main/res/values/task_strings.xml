@@ -78,6 +78,12 @@
     <string name="out_call_start_action_url">链接</string>
     <string name="out_call_start_action_shortcut">快捷方式</string>
 
+    <string name="file_change_start_action">文件变更时执行</string>
+    <string name="file_change_start_action_desc">监听指定文件或目录（一层）发生变化时执行任务，变更后的完整路径从输出针脚给出</string>
+    <string name="file_change_start_action_path">监听路径（文件或目录）</string>
+    <string name="file_change_start_action_event">变更类型</string>
+    <string name="file_change_start_action_changed_path">变更文件路径</string>
+
     <!-- 动作-Logic -->
     <string name="if_action">如果…就…</string>
     <string name="if_action_desc">满足条件时执行，否则执行未达成节点</string>

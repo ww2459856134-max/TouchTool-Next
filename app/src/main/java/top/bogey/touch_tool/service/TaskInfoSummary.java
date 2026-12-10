@@ -34,6 +34,7 @@ import top.bogey.touch_tool.bean.action.start.NetworkStartAction;
 import top.bogey.touch_tool.bean.action.start.NotificationStartAction;
 import top.bogey.touch_tool.bean.action.start.ReceivedShareStartAction;
 import top.bogey.touch_tool.bean.action.start.ScreenStartAction;
+import top.bogey.touch_tool.bean.action.start.FileChangeStartAction;
 import top.bogey.touch_tool.bean.action.start.StartAction;
 import top.bogey.touch_tool.bean.pin.Pin;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinObject;
@@ -571,6 +572,17 @@ public class TaskInfoSummary {
         tryStartActions(BroadcastStartAction.class);
     }
 
+    private FileChangeInfo fileChangeInfo;
+
+    public FileChangeInfo getFileChangeInfo() {
+        return fileChangeInfo;
+    }
+
+    public void setFileChangeInfo(String path, int event) {
+        fileChangeInfo = new FileChangeInfo(path, event);
+        tryStartActions(FileChangeStartAction.class);
+    }
+
     public PhoneState getPhoneState() {
         return AppUtil.getPhoneState(MainApplication.getInstance());
     }
@@ -630,6 +642,9 @@ public class TaskInfoSummary {
     }
 
     public record BroadcastInfo(String action, String data, Map<String, String> extras) {
+    }
+
+    public record FileChangeInfo(String path, int event) {
     }
 
     public record ManualExecuteInfo(Task task, ManualStartAction action) {
