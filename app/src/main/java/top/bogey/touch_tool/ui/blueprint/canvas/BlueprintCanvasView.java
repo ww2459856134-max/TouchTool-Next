@@ -831,6 +831,13 @@ public final class BlueprintCanvasView extends View implements IBlueprintCanvas,
         }
 
         @Override // top.bogey.touch_tool.ui.blueprint.engine.BlueprintGestureMachine.Callbacks
+        public void onPinInsertClick(CardNode card, PinNode pinNode) {
+            Intrinsics.checkNotNullParameter(card, "card");
+            Intrinsics.checkNotNullParameter(pinNode, "pinNode");
+            BlueprintCanvasView.this.actionDispatcher.dispatchPinInsert(card, pinNode);
+        }
+
+        @Override // top.bogey.touch_tool.ui.blueprint.engine.BlueprintGestureMachine.Callbacks
         public void onPinNetFlagClick(CardNode card, PinNode pinNode) {
             Intrinsics.checkNotNullParameter(card, "card");
             Intrinsics.checkNotNullParameter(pinNode, "pinNode");

@@ -835,6 +835,7 @@ public final class CardLayoutEngine {
             z = true;
         }
         pinNode.hasCopyButton = z;
+        pinNode.hasInsertButton = z && (value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinString) && !(value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_string.PinSingleSelect);
         fillSummaryAndWidgetFlags(task, cardNode, pinNode, value, resolver);
         return pinNode;
     }
@@ -1263,6 +1264,7 @@ public final class CardLayoutEngine {
             pinNode2.ellipsizedSummary = strEllipsizeText;
             pinNode2.pickerLocalRect.setEmpty();
             pinNode2.copyLocalRect.setEmpty();
+            pinNode2.insertLocalRect.setEmpty();
             f2 += fMax + (0.35f * gridSize);
             i2++;
             size = i;
@@ -1311,6 +1313,9 @@ public final class CardLayoutEngine {
         if (p.hasCopyButton) {
             fMeasureWidth += btnSize;
         }
+        if (p.hasInsertButton) {
+            fMeasureWidth += btnSize;
+        }
         return p.hasRemoveButton ? fMeasureWidth + btnSize : fMeasureWidth;
     }
 
@@ -1335,7 +1340,7 @@ public final class CardLayoutEngine {
         }
         float fMin = Math.min(btnSize, rh);
         float f4 = ((rh - fMin) * 0.5f) + y;
-        int i = (p.hasPickerIcon ? 1 : 0) + (p.hasCopyButton ? 1 : 0) + (p.hasRemoveButton ? 1 : 0);
+        int i = (p.hasPickerIcon ? 1 : 0) + (p.hasCopyButton ? 1 : 0) + (p.hasInsertButton ? 1 : 0) + (p.hasRemoveButton ? 1 : 0);
         float f5 = i * fMin;
         float fMeasureNaturalWidgetWidth = measureNaturalWidgetWidth(p, gridSize, smallSize, btnSize);
         if (fMeasureNaturalWidgetWidth > 0.0f) {
@@ -1359,6 +1364,13 @@ public final class CardLayoutEngine {
             fMeasureWidth = f8;
         } else {
             p.copyLocalRect.setEmpty();
+        }
+        if (p.hasInsertButton) {
+            float f10 = fMeasureWidth + fMin;
+            p.insertLocalRect.set(fMeasureWidth, f4, f10, f4 + fMin);
+            fMeasureWidth = f10;
+        } else {
+            p.insertLocalRect.setEmpty();
         }
         if (p.hasRemoveButton) {
             float f9 = fMeasureWidth + fMin;
@@ -1422,6 +1434,7 @@ public final class CardLayoutEngine {
         p.localRowRect.set(Math.min(fMeasureWidth, p.slotHitRect.left), y, cardW, f4);
         p.pickerLocalRect.setEmpty();
         p.copyLocalRect.setEmpty();
+        p.insertLocalRect.setEmpty();
     }
 
     final String ellipsizeText(String text, float maxWidth, float textSize, boolean bold) {

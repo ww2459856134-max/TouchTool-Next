@@ -10,11 +10,14 @@ import top.bogey.touch_tool.bean.pin.Pin;
 public final class PinNode {
     public boolean boolValue;
     public int colorPreviewInt;
+    public BoxF insertLocalRect;
+
     public final BoxF copyLocalRect;
     public String ellipsizedSummary;
     public String ellipsizedTitle;
     public boolean groupBreakAfter;
     public boolean hasCopyButton;
+    public boolean hasInsertButton;
     public boolean hasPickerIcon;
     public boolean hasRemoveButton;
     public boolean hasValueHighlight;
@@ -69,6 +72,7 @@ public final class PinNode {
         this.pickerLocalRect = new BoxF(0.0f, 0.0f, 0.0f, 0.0f, 15, null);
         this.removeLocalRect = new BoxF(0.0f, 0.0f, 0.0f, 0.0f, 15, null);
         this.copyLocalRect = new BoxF(0.0f, 0.0f, 0.0f, 0.0f, 15, null);
+        this.insertLocalRect = new BoxF(0.0f, 0.0f, 0.0f, 0.0f, 15, null);
         this.title = "";
         this.summary = "";
         this.ellipsizedTitle = "";

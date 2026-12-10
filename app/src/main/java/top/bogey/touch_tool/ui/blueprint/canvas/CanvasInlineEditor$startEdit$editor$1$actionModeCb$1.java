@@ -47,6 +47,22 @@ public final class CanvasInlineEditor$startEdit$editor$1$actionModeCb$1 implemen
     public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
         Intrinsics.checkNotNullParameter(mode, "mode");
         Intrinsics.checkNotNullParameter(item, "item");
+        if (item.getItemId() == R.id.insertVariable) {
+            top.bogey.touch_tool.bean.task.Task task = this.this$0.sessionTask;
+            if (task == null) return true;
+            CanvasInlineEditor.InlineEditText edit = this.$this_apply;
+            new top.bogey.touch_tool.ui.blueprint.selecter.SelectVariableDialog(this.$context, task, new top.bogey.touch_tool.utils.callback.ResultCallback<String>() {
+                @Override
+                public void onResult(String name) {
+                    android.text.Editable text = edit.getText();
+                    if (text == null) return;
+                    int start = edit.getSelectionStart();
+                    if (start < 0 || start > text.length()) start = text.length();
+                    text.insert(start, "{" + name + "}");
+                }
+            }).show();
+            return true;
+        }
         if (item.getItemId() != R.id.fullScreen) {
             return false;
         }

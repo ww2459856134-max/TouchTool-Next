@@ -2859,6 +2859,9 @@ public final class BlueprintRenderer {
         if (!pinNode.copyLocalRect.isEmpty()) {
             drawIconInBox(canvas, PinClipboard.INSTANCE.canPasteTo(pinNode.pin) ? R.drawable.icon_content_paste : R.drawable.icon_copy, pinNode.copyLocalRect, this.palette.colorPrimary, gridSize * 0.55f);
         }
+        if (!pinNode.insertLocalRect.isEmpty()) {
+            drawIconInBox(canvas, R.drawable.icon_variables, pinNode.insertLocalRect, this.palette.colorPrimary, gridSize * 0.55f);
+        }
         if (pinNode.removeLocalRect.isEmpty()) {
             return;
         }

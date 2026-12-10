@@ -2221,6 +2221,9 @@ public final class BlueprintScene implements ActionListener, CardLayoutHelper.Ca
             if (!pinNode2.copyLocalRect.isEmpty() && pinNode2.copyLocalRect.contains(lx, ly)) {
                 return new BlueprintHitResult.PinCopyButton(card, pinNode2);
             }
+            if (!pinNode2.insertLocalRect.isEmpty() && pinNode2.insertLocalRect.contains(lx, ly)) {
+                return new BlueprintHitResult.PinInsertButton(card, pinNode2);
+            }
             if (pinNode2.pin.linkAble() && !pinNode2.slotHitRect.isEmpty() && pinNode2.slotHitRect.contains(lx, ly)) {
                 return new BlueprintHitResult.PinSlot(card, pinNode2);
             }

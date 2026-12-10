@@ -105,6 +105,8 @@ public final class BlueprintGestureMachine {
 
         void onPinCopyClick(CardNode card, PinNode pinNode);
 
+        void onPinInsertClick(CardNode card, PinNode pinNode);
+
         void onPinNetAssignRequest(CardNode card, PinNode pinNode);
 
         void onPinNetFlagClick(CardNode card, PinNode pinNode);
@@ -131,7 +133,8 @@ public final class BlueprintGestureMachine {
         PIN_COPY,
         PIN_PICKER,
         PIN_WIDGET,
-        PIN_NET_FLAG;
+        PIN_NET_FLAG,
+        PIN_INSERT;
 
         static final /* synthetic */ EnumEntries $ENTRIES = EnumEntriesKt.enumEntries(values());
 
@@ -236,6 +239,10 @@ public final class BlueprintGestureMachine {
             try {
                 iArr2[PendingTapKind.NONE.ordinal()] = 7;
             } catch (NoSuchFieldError unused16) {
+            }
+            try {
+                iArr2[PendingTapKind.PIN_INSERT.ordinal()] = 8;
+            } catch (NoSuchFieldError unused17) {
             }
             $EnumSwitchMapping$1 = iArr2;
         }
@@ -530,6 +537,13 @@ public final class BlueprintGestureMachine {
             this.pressedCard = pinCopyButton.getCard();
             this.pressedPin = pinCopyButton.getPinNode();
             this.scene.bringToFront(pinCopyButton.getCard());
+        } else if (blueprintHitResultHitTest instanceof BlueprintHitResult.PinInsertButton) {
+            this.state = State.PRESS_BUTTON;
+            this.pendingTapKind = PendingTapKind.PIN_INSERT;
+            BlueprintHitResult.PinInsertButton pinInsertButton = (BlueprintHitResult.PinInsertButton) blueprintHitResultHitTest;
+            this.pressedCard = pinInsertButton.getCard();
+            this.pressedPin = pinInsertButton.getPinNode();
+            this.scene.bringToFront(pinInsertButton.getCard());
         } else if (blueprintHitResultHitTest instanceof BlueprintHitResult.PinPickerIcon) {
             this.state = State.PRESS_BUTTON;
             this.pendingTapKind = PendingTapKind.PIN_PICKER;
@@ -783,6 +797,12 @@ public final class BlueprintGestureMachine {
                             PinNode pinNode3 = this.pressedPin;
                             if (pinNode3 != null && (callbacks2 = this.callbacks) != null) {
                                 callbacks2.onPinCopyClick(cardNode2, pinNode3);
+                            }
+                            break;
+                        case 8:
+                            PinNode pinNodeIns = this.pressedPin;
+                            if (pinNodeIns != null && this.callbacks != null) {
+                                this.callbacks.onPinInsertClick(cardNode2, pinNodeIns);
                             }
                             break;
                         case 4:

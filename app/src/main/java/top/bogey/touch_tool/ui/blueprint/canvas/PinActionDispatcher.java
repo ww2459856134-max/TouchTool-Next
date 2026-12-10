@@ -111,6 +111,7 @@ import top.bogey.touch_tool.ui.blueprint.picker.PointPickerPreview;
 import top.bogey.touch_tool.ui.blueprint.picker.TouchPickerPreview;
 import top.bogey.touch_tool.ui.blueprint.preview.ActionPreviewer;
 import top.bogey.touch_tool.ui.blueprint.preview.ActionTrialRunner;
+import top.bogey.touch_tool.ui.blueprint.selecter.SelectVariableDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.multi_select.MultiSelectDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_action.SelectActionByAllActionDialog;
 import top.bogey.touch_tool.ui.blueprint.selecter.select_action.SelectActionByCustomActionDialog;
@@ -483,6 +484,31 @@ public final class PinActionDispatcher {
         }
         card.action.removePin(currentTask, pinNode.pin);
         this.onRefreshCard.invoke(card.actionId);
+    }
+
+    public final void dispatchPinInsert(CardNode card, PinNode pinNode) {
+        Intrinsics.checkNotNullParameter(card, "card");
+        Intrinsics.checkNotNullParameter(pinNode, "pinNode");
+        Task currentTask = this.scene.getCurrentTask();
+        if (currentTask == null) {
+            return;
+        }
+        Pin pin = pinNode.pin;
+        if (!(pin.getValue() instanceof PinString) || (pin.getValue() instanceof PinSingleSelect)) {
+            return;
+        }
+        Context context = this.hostView.getContext();
+        new SelectVariableDialog(context, currentTask, new top.bogey.touch_tool.utils.callback.ResultCallback<String>() {
+            @Override
+            public void onResult(String name) {
+                PinString str = (PinString) pin.getValue();
+                String old = str.getValue();
+                String insert = "{" + name + "}";
+                str.setValue(old == null || old.isEmpty() ? insert : old + insert);
+                pin.notifyValueUpdated(currentTask);
+                PinActionDispatcher.this.onRefreshCard.invoke(card.actionId);
+            }
+        }).show();
     }
 
     public final void dispatchPinCopy(CardNode card, PinNode pinNode) {
