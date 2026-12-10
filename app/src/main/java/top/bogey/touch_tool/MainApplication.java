@@ -76,6 +76,18 @@ public class MainApplication extends Application implements Thread.UncaughtExcep
 
      @Override
      public void uncaughtException(@NonNull Thread t, @NonNull Throwable e) {
+         // 吞掉已知框架竞态崩溃：androidx Fragment 弹栈时 SpecialEffectsController 对
+         // 已分离视图再次 removeView（MIUI Android 15 高发），吞掉后主线程 Looper 继续跑
+         if (e instanceof NullPointerException) {
+             for (StackTraceElement element : e.getStackTrace()) {
+                 String cn = element.getClassName();
+                 if (cn.startsWith("androidx.fragment.app.") && cn.endsWith("SpecialEffectsController")) {
+                     top.bogey.touch_tool.utils.DevDiag.log("crashGuard", "suppressed fragment NPE: " + e.getMessage());
+                     return;
+                 }
+             }
+         }
+
          String errorInfo = e.toString();
          try {
              StringWriter stringWriter = new StringWriter();

@@ -56,6 +56,22 @@ public class MainActivity extends FloatViewActivity {
 
         SettingSaver.getInstance().init(this);
 
+        // 接管返回键：androidx Fragment 在部分设备（MIUI Android 15）上后退弹栈偶发
+        // NPE（Fragment 视图已分离时 SpecialEffectsController 再次 removeView），此处兜底
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                try {
+                    NavController navController = Navigation.findNavController(MainActivity.this, R.id.conView);
+                    if (!navController.popBackStack()) finish();
+                } catch (Exception e) {
+                    // 弹栈竞态崩溃：记录后按常规返回处理，避免整个应用闪退
+                    top.bogey.touch_tool.utils.DevDiag.log("backGuard", e.toString());
+                    finish();
+                }
+            }
+        });
+
         // 启动 1 秒后主线程空闲时预渲染设置页视图树（首次进入设置页直接取用）
         binding.menuView.postDelayed(
                 () -> top.bogey.touch_tool.ui.setting.SettingView.prewarm(getLayoutInflater()), 1000);
