@@ -678,7 +678,16 @@ public class MainAccessibilityService extends AccessibilityService {
             @Override
             public void onEvent(int event, String path) {
                 String changedPath = path == null ? watchPath : new java.io.File(watchPath, path).getAbsolutePath();
-                TaskInfoSummary.getInstance().setFileChangeInfo(changedPath, event);
+                String oldPath = null;
+                if ((event & FileObserver.MOVED_TO) != 0) {
+                    oldPath = FileChangeStartAction.consumeRenameFrom(changedPath);
+                } else if ((event & FileObserver.MOVED_FROM) != 0) {
+                    FileChangeStartAction.putRenameFrom(changedPath);
+                    oldPath = changedPath;
+                } else if ((event & (FileObserver.DELETE | FileObserver.DELETE_SELF)) != 0) {
+                    FileChangeStartAction.clearRenameFrom(changedPath);
+                }
+                TaskInfoSummary.getInstance().setFileChangeInfo(changedPath, event, oldPath);
             }
         };
         observer.startWatching();

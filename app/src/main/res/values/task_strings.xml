@@ -83,6 +83,12 @@
     <string name="file_change_start_action_path">监听路径（文件或目录）</string>
     <string name="file_change_start_action_event">变更类型</string>
     <string name="file_change_start_action_changed_path">变更文件路径</string>
+    <string name="file_change_start_action_event_type">变更类型</string>
+    <string name="file_change_start_action_file_name">文件名</string>
+    <string name="file_change_start_action_parent_path">父目录路径</string>
+    <string name="file_change_start_action_is_dir">是否目录</string>
+    <string name="file_change_start_action_old_path">旧文件路径</string>
+    <string name="file_change_start_action_trigger_time">触发时间</string>
 
     <!-- 动作-Logic -->
     <string name="if_action">如果…就…</string>
