@@ -134,10 +134,20 @@ public class MainAccessibilityService extends AccessibilityService {
                 }
             }
             taskInfoSummary.enterActivity(packageName, className);
-            if (event.getText() != null && !event.getText().isEmpty()) {
-                StringBuilder textBuilder = new StringBuilder();
-                for (CharSequence cs : event.getText()) textBuilder.append(cs).append('\n');
-                taskInfoSummary.setUiEventInfo(packageName, className, textBuilder.toString());
+            // 窗口切换也采集界面文本（事件自带文本常为空，如切回桌面），树兜底采集
+            StringBuilder windowBuilder = new StringBuilder();
+            if (event.getText() != null) {
+                for (CharSequence cs : event.getText()) windowBuilder.append(cs).append('\n');
+            }
+            if (windowBuilder.length() == 0) {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null) {
+                    collectNodeCounter = 0;
+                    collectNodeText(root, windowBuilder, 0);
+                }
+            }
+            if (windowBuilder.length() > 0) {
+                taskInfoSummary.setUiEventInfo(packageName, className, windowBuilder.toString());
             }
         } else if (eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // 部分桌面切回桌面不发窗口状态变化事件，按激活窗口兜底
