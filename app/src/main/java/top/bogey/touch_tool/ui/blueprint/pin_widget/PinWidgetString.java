@@ -370,6 +370,11 @@ public class PinWidgetString extends PinWidget<PinString> {
                         pinView.getPin().notifyValueUpdated(card.getTask());
                     }
                 });
+                // 复用被证实可渲染的 pickButton 作为插入变量按钮（与控件路径等针脚的铅笔按钮同一机制）
+                binding.pickButton.setVisibility(VISIBLE);
+                binding.pickButton.setText("{x}");
+                binding.pickButton.setIconResource(R.drawable.icon_variables);
+                binding.pickButton.setOnClickListener(v -> insertVariable());
                 binding.pickButton.setVisibility(GONE);
             }
         }
