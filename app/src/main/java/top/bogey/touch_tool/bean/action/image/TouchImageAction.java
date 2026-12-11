@@ -203,6 +203,41 @@ public class TouchImageAction extends ExecuteAction implements TestRunAble {
             if (learnKey != null && bitmap != null) {
                 learner.recordFailure(learnKey, bitmap, template.getImage(), area.getValue(), similarity.intValue(), scale.getIndex(), canny.getValue());
             }
+            // 诊断日志：失败时探测真实相似度，帮助定位是分数不够还是截图/模板问题
+            try {
+                Bitmap probeBitmap = bitmap != null ? bitmap : service.tryGetScreenShot();
+                android.graphics.Bitmap tmpl = template.getImage();
+                if (probeBitmap == null) {
+                    runnable.addLog(new top.bogey.touch_tool.bean.other.log.LogInfo(
+                            new top.bogey.touch_tool.bean.other.log.NormalLog("[点击图片诊断] 截图获取失败（请检查是否已授予屏幕捕获权限）")), 0);
+                } else if (tmpl == null || tmpl.getWidth() == 0) {
+                    runnable.addLog(new top.bogey.touch_tool.bean.other.log.LogInfo(
+                            new top.bogey.touch_tool.bean.other.log.NormalLog("[点击图片诊断] 模板图片为空（请重新截取目标图）")), 0);
+                } else {
+                    Rect diagArea = area.getValue();
+                    Rect full = new Rect(0, 0, probeBitmap.getWidth(), probeBitmap.getHeight());
+                    if (diagArea == null || diagArea.isEmpty()) diagArea = full;
+                    Rect clipped = new Rect(diagArea); clipped.intersect(full);
+                    StringBuilder sb = new StringBuilder("[点击图片诊断] 截图 ").append(probeBitmap.getWidth()).append("x").append(probeBitmap.getHeight())
+                            .append("，模板 ").append(tmpl.getWidth()).append("x").append(tmpl.getHeight())
+                            .append("，区域 ").append(clipped.toShortString()).append("，阈值 ").append(similarity.intValue());
+                    if (clipped.width() < tmpl.getWidth() || clipped.height() < tmpl.getHeight()) {
+                        sb.append("；⚠️区域比模板还小，放大区域限制或清空");
+                    } else {
+                        int[] speeds = {0, 1, 2, 3};
+                        String[] names = {"原图", "两倍", "四倍", "特征点"};
+                        for (int i = 0; i < speeds.length; i++) {
+                            top.bogey.touch_tool.utils.MatchResult probe =
+                                    top.bogey.touch_tool.utils.DisplayUtil.matchTemplateResult(probeBitmap, tmpl, clipped, 0, speeds[i], false);
+                            double score = probe == null ? 0 : probe.value * 100;
+                            sb.append(String.format(java.util.Locale.US, "，%s %.1f%%", names[i], score));
+                        }
+                    }
+                    runnable.addLog(new top.bogey.touch_tool.bean.other.log.LogInfo(
+                            new top.bogey.touch_tool.bean.other.log.NormalLog(sb.toString())), 0);
+                }
+            } catch (Exception ignored) {
+            }
             markUnachieved();
             executeNext(runnable, elsePin);
             return;
