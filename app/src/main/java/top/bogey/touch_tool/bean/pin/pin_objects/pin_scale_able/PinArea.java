@@ -1,5 +1,7 @@
 package top.bogey.touch_tool.bean.pin.pin_objects.pin_scale_able;
 
+import com.google.gson.annotations.SerializedName;
+
 import android.graphics.Point;
 import android.graphics.Rect;
 
@@ -13,13 +15,15 @@ import java.util.regex.Pattern;
 
 import top.bogey.touch_tool.MainApplication;
 import top.bogey.touch_tool.bean.pin.pin_objects.PinType;
-import top.bogey.touch_tool.utils.AppLog;
 import top.bogey.touch_tool.utils.DisplayUtil;
 import top.bogey.touch_tool.utils.EAnchor;
 import top.bogey.touch_tool.utils.GsonUtil;
 
 // 屏幕区域得实时获取才能兼容横竖屏
 public class PinArea extends PinScaleAble<Rect> {
+    // 区域插值表达式：如 {上一步识别的区域}，运行时插值后解析；空表示纯数值区域
+    @SerializedName("expression")
+    private String expression;
 
     public PinArea() {
         super(PinType.AREA);
@@ -44,8 +48,9 @@ public class PinArea extends PinScaleAble<Rect> {
 
     @Override
     public boolean cast(String value) {
-        Pattern pattern = Pattern.compile("\\((\\d+),(\\d+),(\\d+),(\\d+)\\)");
-        Matcher matcher = pattern.matcher(value);
+        // 支持两种格式：带括号 "(l,t,r,b)"（toString 格式）与不带括号 "l,t,r,b"（插值常用格式）
+        Pattern bracket = Pattern.compile("\\(?(\\d+),(\\d+),(\\d+),(\\d+)\\)?");
+        Matcher matcher = bracket.matcher(value);
         if (matcher.find()) {
             try {
                 setScale();
@@ -57,7 +62,7 @@ public class PinArea extends PinScaleAble<Rect> {
                 this.value = area;
                 return true;
             } catch (Exception e) {
-                AppLog.e(e);
+                e.printStackTrace();
             }
         }
         return false;
@@ -113,5 +118,13 @@ public class PinArea extends PinScaleAble<Rect> {
         value.offset(-anchorPoint.x, -anchorPoint.y);
         setValue(value);
         this.anchor = anchor;
+    }
+
+    public String getExpression() {
+        return expression;
+    }
+
+    public void setExpression(String expression) {
+        this.expression = expression;
     }
 }

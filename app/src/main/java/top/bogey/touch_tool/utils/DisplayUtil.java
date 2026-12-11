@@ -16,6 +16,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.util.Size;
 import android.view.View;
 import android.view.ViewGroup;
@@ -357,10 +358,23 @@ public class DisplayUtil {
 
     public static native MatchResult nativeMatchTemplate(Bitmap bitmap, Bitmap template, int speed, boolean canny);
 
-    public static native MatchResult nativeMatchFeature(Bitmap bitmap, Bitmap template);
-
     // 缩放选项第 4 项「特征点」：走 ORB 特征点匹配，对缩放/旋转/轻微形变鲁棒
     public static final int FEATURE_MATCH_SPEED = 3;
+
+    public static native MatchResult nativeMatchFeature(Bitmap bitmap, Bitmap template);
+
+    // 动态 ROI：把上次命中区域围绕中心放大 factor 倍（2.0 = 长宽各翻倍）并夹回图片边界，
+    // 用于「先在附近找、找不到再全图」的加速搜索
+    public static Rect expandRoi(Rect area, float factor, int maxWidth, int maxHeight) {
+        if (area == null || area.isEmpty()) return new Rect(area);
+        int cx = area.centerX();
+        int cy = area.centerY();
+        int halfW = Math.round(area.width() * factor / 2);
+        int halfH = Math.round(area.height() * factor / 2);
+        Rect roi = new Rect(cx - halfW, cy - halfH, cx + halfW, cy + halfH);
+        if (!roi.intersect(0, 0, maxWidth, maxHeight)) roi.set(area);
+        return roi;
+    }
 
     public static Rect matchTemplate(Bitmap bitmap, Bitmap template, Rect area, int similarity) {
         return matchTemplate(bitmap, template, area, similarity, 0, false);
@@ -376,6 +390,10 @@ public class DisplayUtil {
         return matchTemplateResult(bitmap, template, area, similarity, 0, false);
     }
 
+    // 并发说明（图片动作性能建议 #1）：原先三个匹配入口都加类级 synchronized，
+// 并行任务的找图在此串行排队。native 层已确认无共享静态状态（native-lib.cpp 的
+// static 均为函数、Mat 全部局部变量、matchRegionValue 自带 clone），OpenCV
+// matchTemplate/matchColor 可重入，故移除类级锁，允许并行分支并发匹配。
     public static MatchResult matchTemplateResult(Bitmap bitmap, Bitmap template, Rect area, int similarity, int speed, boolean canny) {
         if (bitmap == null) return null;
         if (template == null) return null;
@@ -403,7 +421,7 @@ public class DisplayUtil {
         MatchResult matchResult = nativeMatchTemplate(bitmap, template, (int) Math.pow(2, speed), canny);
         if (tmp != null) tmp.recycle();
         if (matchResult == null) return null;
-        AppLog.d("图像", "matchTemplateResult: value = " + matchResult.value);
+        Log.d("TAG", "matchTemplateResult: value = " + matchResult.value);
         if (matchResult.value * 100 < similarity) return null;
         matchResult.area.offset(area.left, area.top);
         return matchResult;
@@ -411,13 +429,16 @@ public class DisplayUtil {
 
     public static native List<MatchResult> nativeMatchAllTemplate(Bitmap bitmap, Bitmap template, int similarity, int speed, boolean canny);
 
-    public static synchronized List<MatchResult> matchAllTemplate(Bitmap bitmap, Bitmap template, Rect area, int similarity, int speed, boolean canny) {
+    public static List<MatchResult> matchAllTemplate(Bitmap bitmap, Bitmap template, Rect area, int similarity, int speed, boolean canny) {
         if (bitmap == null) return null;
         if (template == null) return null;
         // 如果图片尺寸小于模板尺寸，则不匹配
         if (bitmap.getWidth() < template.getWidth() || bitmap.getHeight() < template.getHeight()) return null;
 
         if (area == null) area = new Rect();
+
+        // 多目标暂不支持特征点引擎，按原图精确匹配处理
+        if (speed == FEATURE_MATCH_SPEED) speed = 0;
 
         Bitmap tmp = null;
         if (!area.isEmpty()) {
@@ -442,7 +463,7 @@ public class DisplayUtil {
 
     public static native List<MatchResult> nativeMatchColor(Bitmap bitmap, int[] color, int similarity);
 
-    public static synchronized List<Rect> matchColor(Bitmap bitmap, int color, Rect area, int similarity) {
+    public static List<Rect> matchColor(Bitmap bitmap, int color, Rect area, int similarity) {
         if (bitmap == null) return null;
         if (area == null) area = new Rect();
 

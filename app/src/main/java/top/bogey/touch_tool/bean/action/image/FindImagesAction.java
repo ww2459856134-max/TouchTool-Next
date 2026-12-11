@@ -32,7 +32,7 @@ public class FindImagesAction extends FindExecuteAction {
     private final transient Pin sourcePin = new Pin(new PinImage(), R.string.pin_image_full, false, false, true);
     private final transient Pin templatePin = new Pin(new PinImage(), R.string.find_images_action_template);
     private final transient Pin similarityPin = new Pin(new PinInteger(80), R.string.find_images_action_similarity);
-    private final transient Pin scalePin = new Pin(new PinSingleSelect(R.array.match_image_scale, 1), R.string.image_action_scale, false, false, true);
+    private final transient Pin scalePin = new Pin(new PinSingleSelect(R.array.match_image_scale_multi, 1), R.string.image_action_scale, false, false, true);
     private final transient Pin cannyPin = new Pin(new PinBoolean(false), R.string.image_action_canny);
     private final transient Pin areasPin = new Pin(new PinList(new PinArea()), true);
     private final transient Pin similaritiesPin = new Pin(new PinList(new PinInteger()), true);
@@ -50,6 +50,11 @@ public class FindImagesAction extends FindExecuteAction {
 
     @Override
     public boolean find(TaskRunnable runnable) {
+        // 累积修复（第五轮 P0-1）：重试循环每轮都会进来，输出列表必须先清空，
+        // 否则结果跨轮无限累积且下游会重复点击同一位置
+        areasPin.getValue(PinList.class).clear();
+        similaritiesPin.getValue(PinList.class).clear();
+
         Bitmap bitmap;
         if (sourcePin.isLinked()) {
             PinImage source = getPinValue(runnable, sourcePin);
@@ -64,9 +69,6 @@ public class FindImagesAction extends FindExecuteAction {
         PinBoolean canny = getPinValue(runnable, cannyPin);
 
         List<MatchResult> rectList = DisplayUtil.matchAllTemplate(bitmap, template.getImage(), null, similarity.intValue(), scale.getIndex(), canny.getValue());
-        // 重试轮询会反复调 find：先清空输出列表再填充，防止旧结果累积、触摸时重复点同一位置
-        areasPin.getValue(PinList.class).clear();
-        similaritiesPin.getValue(PinList.class).clear();
         if (rectList != null && !rectList.isEmpty()) {
             rectList.forEach(result -> {
                 areasPin.getValue(PinList.class).add(new PinArea(result.area));

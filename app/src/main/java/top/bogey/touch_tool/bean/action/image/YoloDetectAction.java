@@ -50,6 +50,12 @@ public class YoloDetectAction extends ExecuteAction implements SyncAction {
     @Override
     public void execute(TaskRunnable runnable, Pin pin) {
         sync(runnable.getTask());
+        // 累积修复（第四轮 #3 / 第五轮 P0-1 同款）：输出列表每次执行先清空，
+        // 否则重复执行时结果无限累积且混入旧帧数据
+        targetsPin.getValue(PinList.class).clear();
+        areasPin.getValue(PinList.class).clear();
+        confPin.getValue(PinList.class).clear();
+
         MainAccessibilityService service = MainApplication.getInstance().getService();
         Bitmap bitmap;
         if (sourcePin.isLinked()) {
@@ -67,10 +73,6 @@ public class YoloDetectAction extends ExecuteAction implements SyncAction {
             if (models.size() > model.getIndex()) {
                 LiteRTModel yoloModel = models.get(model.getIndex());
                 List<ModelResult> results = yoloModel.execute(service, bitmap, similarity.floatValue() / 100f);
-                // 卡片在循环中被反复执行：先清空输出列表再填充，防止旧结果累积、触摸时重复点同一位置
-                targetsPin.getValue(PinList.class).clear();
-                areasPin.getValue(PinList.class).clear();
-                confPin.getValue(PinList.class).clear();
                 results.forEach(result -> {
                     targetsPin.getValue(PinList.class).add(new PinString(result.getText()));
                     RectF area = result.getArea();

@@ -1,17 +1,42 @@
 package top.bogey.touch_tool.bean.other.run;
 
+import com.google.gson.annotations.SerializedName;
+
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.Nullable;
+
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-import top.bogey.touch_tool.bean.action.Action;
+import android.graphics.Bitmap;
 
-/**
- * 动作运行结果存储：按动作 id 覆盖，只在内存里，应用退出即清空。
- * 蓝图用它给卡片画「运行角标」，显示最近一次执行的状态与耗时。
- */
+import top.bogey.touch_tool.MainApplication;
+import top.bogey.touch_tool.bean.action.Action;
+import top.bogey.touch_tool.service.MainAccessibilityService;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import top.bogey.touch_tool.bean.pin.Pin;
+import top.bogey.touch_tool.bean.pin.pin_objects.PinBase;
+import top.bogey.touch_tool.bean.pin.pin_objects.pin_execute.PinExecute;
+import top.bogey.touch_tool.bean.pin.pin_objects.pin_list.PinList;
+import top.bogey.touch_tool.bean.pin.pin_objects.pin_scale_able.PinImage;
+
+// 动作运行结果存储：内存单例，按动作ID覆盖，应用退出即清空
 public class RunResultSaver {
-    private static volatile RunResultSaver instance;
+    private volatile static RunResultSaver instance;
+
+    @SerializedName("results")
+    private final Map<String, ActionRunResult> results = new ConcurrentHashMap<>();
+    // 每个任务本轮运行的开始时间戳：用于区分"本次执行过"与"上次残留"（时间戳方案天然免疫重复 beginRun）
+    @SerializedName("runMarks")
+    private final Map<String, Long> runMarks = new ConcurrentHashMap<>();
+    @SerializedName("runCounts")
+    private final Map<String, Integer> runCounts = new ConcurrentHashMap<>();
 
     // 任务维度的运行统计（本会话累计）
     public static class TaskStats {
@@ -25,7 +50,28 @@ public class RunResultSaver {
         public String lastRunTime;
     }
 
+    @SerializedName("statsMap")
     private final Map<String, TaskStats> statsMap = new ConcurrentHashMap<>();
+    @SerializedName("listeners")
+    private final Set<OnRunResultListener> listeners = ConcurrentHashMap.newKeySet();
+    @SerializedName("mainHandler")
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    public interface OnRunResultListener {
+        void onRunResultRecorded();
+
+        /** 定向回调：只记录了指定动作的结果，实现方可只刷新对应卡片（手动执行专项 #1） */
+        default void onRunResultRecorded(String actionId) {
+            onRunResultRecorded();
+        }
+    }
+
+    // 任务每次开始运行时调用：记录本轮开始时间
+    public void beginRun(String taskId) {
+        runMarks.put(taskId, System.currentTimeMillis());
+        runCounts.merge(taskId, 1, Integer::sum);
+        getStats(taskId).runCount++;
+    }
 
     public static String formatDurationText(long ms) {
         if (ms >= 1000) return String.format(java.util.Locale.ROOT, "%.1fs", ms / 1000.0);
@@ -36,16 +82,56 @@ public class RunResultSaver {
         return statsMap.computeIfAbsent(taskId, k -> new TaskStats());
     }
 
-    private final Map<String, ActionRunResult> results = new ConcurrentHashMap<>();
-    // 每个任务本轮运行的开始时间：早于它的结果视为上一轮残留
-    private final Map<String, Long> runMarks = new ConcurrentHashMap<>();
-    private final Set<OnRunResultListener> listeners = ConcurrentHashMap.newKeySet();
-    // 动作开始执行的时间，用于算耗时
-    private final Map<String, Long> actionStarts = new ConcurrentHashMap<>();
-    private final Map<String, Boolean> recorded = new ConcurrentHashMap<>();
+    // 每个任务最多保留的失败截图数（性能审查第二轮 #8）：
+    // 原实现按时间戳无限累积 JPEG，长期运行吃满磁盘。写入前清理旧文件只留最近 N 张。
+    private static final int MAX_FAILURE_SCREENSHOTS = 20;
 
-    public interface OnRunResultListener {
-        void onRunResultRecorded();
+    // 失败瞬间保存屏幕快照，返回文件路径（失败时返回 null）
+    public String saveFailureScreenshot(String taskId) {
+        try {
+            MainAccessibilityService service = MainApplication.getInstance().getService();
+            if (service == null) return null;
+            Bitmap bitmap = service.tryGetScreenShot();
+            if (bitmap == null) return null;
+            File dir = new File(MainApplication.getInstance().getFilesDir(), "run_screenshots" + File.separator + taskId);
+            if (!dir.exists() && !dir.mkdirs()) return null;
+            File file = new File(dir, System.currentTimeMillis() + ".jpg");
+            try (FileOutputStream out = new FileOutputStream(file)) {
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 60, out);
+            }
+            cleanupOldScreenshots(dir);
+            return file.getAbsolutePath();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 清理旧失败截图：按文件名（时间戳）降序保留最新 MAX_FAILURE_SCREENSHOTS 张 */
+    private void cleanupOldScreenshots(File dir) {
+        try {
+            File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
+            if (files == null || files.length <= MAX_FAILURE_SCREENSHOTS) return;
+            java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int i = MAX_FAILURE_SCREENSHOTS; i < files.length; i++) {
+                //noinspection ResultOfMethodCallIgnored
+                files[i].delete();
+            }
+        } catch (Exception ignored) {
+            // 清理失败不影响本次截图落盘
+        }
+    }
+
+    // 本轮运行开始时间（从未运行过返回 0：任何记录都不算残留，正常显示状态与耗时）
+    public long getRunBeginTime(String taskId) {
+        return runMarks.getOrDefault(taskId, 0L);
+    }
+
+    public void addListener(OnRunResultListener listener) {
+        listeners.add(listener);
+    }
+
+    public void removeListener(OnRunResultListener listener) {
+        listeners.remove(listener);
     }
 
     public static RunResultSaver getInstance() {
@@ -57,36 +143,75 @@ public class RunResultSaver {
         return instance;
     }
 
-    /** 任务每次开始运行时调用，记录本轮起点。 */
-    public void beginRun(String taskId) {
-        if (taskId == null) return;
-        this.runMarks.put(taskId, System.currentTimeMillis());
+    private RunResultSaver() {
     }
 
-    public long getRunBeginTime(String taskId) {
-        Long value = taskId == null ? null : this.runMarks.get(taskId);
-        return value == null ? 0L : value;
-    }
-
-    public void markStart(Action action, String taskId) {
-        if (action == null) return;
-        this.actionStarts.put(action.getId(), System.currentTimeMillis());
-        this.recorded.put(action.getId(), Boolean.FALSE);
-        // 打「运行中」标记：编辑页角标实时跟随进度（蓝色点）
+    public void record(Action action, int status, long duration, String taskId, String screenshotPath) {
         try {
-            this.results.put(action.getId(), new ActionRunResult(action.getId(),
-                    ActionRunResult.STATUS_RUNNING, 0, taskId, System.currentTimeMillis()));
-            notifyListeners();
-        } catch (Throwable ignored) {
+            ActionRunResult result = new ActionRunResult(action.getId(), status, duration, taskId, System.currentTimeMillis());
+            result.screenshotPath = screenshotPath;
+            TaskStats stats = getStats(taskId);
+            stats.executed++;
+            if (status == ActionRunResult.STATUS_SUCCESS) stats.success++;
+            else if (status == ActionRunResult.STATUS_UNACHIEVED) stats.unachieved++;
+            else stats.error++;
+            stats.lastRunTime = new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.getDefault()).format(new java.util.Date());
+            long[] agg = stats.actionAgg.computeIfAbsent(action.getId(), k -> new long[3]);
+            agg[0]++;
+            agg[1] += duration;
+            agg[2] = Math.max(agg[2], duration);
+            stats.actionTitles.put(action.getId(), action.getTitle());
+            for (Pin pin : action.getPins()) {
+                if (!pin.isOut() || pin.isHide()) continue;
+                PinBase value = pin.getValue();
+                // 二进制与列表数据太大，不进快照；纯执行线无展示意义
+                if (value instanceof PinImage || value instanceof PinList || value instanceof PinExecute) continue;
+                String text = value.toString();
+                if (text == null || text.isEmpty() || "null".equals(text)) continue;
+                if (text.length() > 120) text = text.substring(0, 120) + "…";
+                result.outputs.add(new String[]{pin.getTitle(), text});
+            }
+            results.put(action.getId(), result);
+            notifyListeners(action.getId());
+        } catch (Exception ignored) {
+            // 快照失败不影响任务运行
         }
     }
 
-    /** 兼容旧调用（无任务 id），角标 RUNNING 收尾时无法按任务过滤，仅测试用。 */
-    public void markStart(Action action) {
-        markStart(action, null);
+    /** 动作开始执行时打"运行中"标记，编辑页角标可实时跟随进度（手动执行专项 #9） */
+    public void markRunning(Action action, String taskId) {
+        try {
+            results.put(action.getId(), new ActionRunResult(action.getId(), ActionRunResult.STATUS_RUNNING, 0, taskId, System.currentTimeMillis()));
+            getStats(taskId).actionTitles.putIfAbsent(action.getId(), action.getTitle());
+            notifyListeners(action.getId());
+        } catch (Exception ignored) {
+        }
     }
 
-    /** 本轮运行结束（含异常/手动停止）：把该任务所有还挂在「运行中」的动作收尾为失败，避免角标永久显示蓝点。 */
+    private void notifyListeners(String actionId) {
+        mainHandler.post(() -> listeners.forEach(l -> {
+            try {
+                l.onRunResultRecorded(actionId);
+            } catch (Exception ignored) {
+            }
+        }));
+    }
+
+    @Nullable
+    public ActionRunResult get(String actionId) {
+        return results.get(actionId);
+    }
+
+    public void clear() {
+        results.clear();
+    }
+
+    public List<String[]> getOutputs(String actionId) {
+        ActionRunResult result = results.get(actionId);
+        return result == null ? null : result.outputs;
+    }
+
+    /** 本轮任务结束时收尾：仍在"运行中"的动作标记为异常退出 */
     public void finishRun(String taskId) {
         boolean changed = false;
         for (Map.Entry<String, ActionRunResult> entry : this.results.entrySet()) {
@@ -95,98 +220,10 @@ public class RunResultSaver {
                     && (taskId == null || result.taskId == null || taskId.equals(result.taskId))) {
                 entry.setValue(new ActionRunResult(result.actionId, ActionRunResult.STATUS_ERROR,
                         result.duration, result.taskId, result.timestamp));
-                this.actionStarts.remove(result.actionId);
                 changed = true;
             }
         }
-        if (changed) notifyListeners();
-    }
-
-    /** 本轮执行中是否已经记录过结果（动作可能在 execute 内部就走了失败分支）。 */
-    public boolean wasRecorded(Action action) {
-        if (action == null) return false;
-        return Boolean.TRUE.equals(this.recorded.get(action.getId()));
-    }
-
-    /** 动作执行结束后记录结果，耗时从 markStart 算起；同时快照输出针脚值、失败时按开关存截图。 */
-    public void record(Action action, int status, String taskId) {
-        if (action == null) return;
-        Long start = this.actionStarts.remove(action.getId());
-        long duration = start == null ? 0L : System.currentTimeMillis() - start;
-        this.recorded.put(action.getId(), Boolean.TRUE);
-        ActionRunResult result = new ActionRunResult(action.getId(), status, duration, taskId, System.currentTimeMillis());
-        try {
-            // 输出针脚快照：二进制与列表数据太大不进快照；纯执行线无展示意义
-            for (top.bogey.touch_tool.bean.pin.Pin pin : action.getPins()) {
-                if (!pin.isOut() || pin.isHide()) continue;
-                top.bogey.touch_tool.bean.pin.pin_objects.PinBase value = pin.getValue();
-                if (value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_scale_able.PinImage
-                        || value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_list.PinList
-                        || value instanceof top.bogey.touch_tool.bean.pin.pin_objects.pin_execute.PinExecute) continue;
-                String text = value == null ? null : value.toString();
-                if (text == null || text.isEmpty() || "null".equals(text)) continue;
-                if (text.length() > 120) text = text.substring(0, 120) + "…";
-                result.outputs.add(new String[]{pin.getTitle(), text});
-            }
-        } catch (Throwable ignored) {
-            // 快照失败不影响任务运行
-        }
-        // 失败截图：开关打开才存（设置页「失败时截图」），每任务目录只留最近 20 张
-        if (status != ActionRunResult.STATUS_SUCCESS
-                && Boolean.TRUE.equals(top.bogey.touch_tool.bean.save.setting.SettingSaver.TASK_LOG_FAIL_SCREENSHOT.get())) {
-            result.screenshotPath = saveFailureScreenshot(taskId);
-        }
-        this.results.put(action.getId(), result);
-        top.bogey.touch_tool.utils.DevDiag.log("run", "action=" + action.getId() + " status=" + status + " ms=" + duration);
-        notifyListeners();
-    }
-
-    private void notifyListeners() {
-        for (OnRunResultListener listener : this.listeners) {
-            try {
-                listener.onRunResultRecorded();
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
-    // 每个任务最多保留的失败截图数，防止长期运行吃满磁盘
-    private static final int MAX_FAILURE_SCREENSHOTS = 20;
-
-    /** 失败瞬间保存屏幕快照，返回文件路径（失败或服务不可用返回 null）。 */
-    private String saveFailureScreenshot(String taskId) {
-        try {
-            top.bogey.touch_tool.service.MainAccessibilityService service =
-                    top.bogey.touch_tool.MainApplication.getInstance().getService();
-            if (service == null) return null;
-            android.graphics.Bitmap bitmap = service.tryGetScreenShot();
-            if (bitmap == null) return null;
-            java.io.File dir = new java.io.File(top.bogey.touch_tool.MainApplication.getInstance().getFilesDir(),
-                    "run_screenshots" + java.io.File.separator + (taskId == null ? "unknown" : taskId));
-            if (!dir.exists() && !dir.mkdirs()) return null;
-            java.io.File file = new java.io.File(dir, System.currentTimeMillis() + ".jpg");
-            try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
-                bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 60, out);
-            }
-            cleanupOldScreenshots(dir);
-            return file.getAbsolutePath();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    /** 清理旧失败截图：按修改时间降序只保留最新 MAX_FAILURE_SCREENSHOTS 张。 */
-    private void cleanupOldScreenshots(java.io.File dir) {
-        try {
-            java.io.File[] files = dir.listFiles((d, name) -> name.endsWith(".jpg"));
-            if (files == null || files.length <= MAX_FAILURE_SCREENSHOTS) return;
-            java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            for (int i = MAX_FAILURE_SCREENSHOTS; i < files.length; i++) {
-                //noinspection ResultOfMethodCallIgnored
-                files[i].delete();
-            }
-        } catch (Exception ignored) {
-        }
+        if (changed) notifyListeners(null);
     }
 
     public java.util.Set<String> actionIds() {
@@ -195,22 +232,5 @@ public class RunResultSaver {
 
     public int size() {
         return this.results.size();
-    }
-
-    public ActionRunResult get(String actionId) {
-        return actionId == null ? null : this.results.get(actionId);
-    }
-
-    public void clear() {
-        this.results.clear();
-        this.runMarks.clear();
-    }
-
-    public void addListener(OnRunResultListener listener) {
-        if (listener != null) this.listeners.add(listener);
-    }
-
-    public void removeListener(OnRunResultListener listener) {
-        if (listener != null) this.listeners.remove(listener);
     }
 }
